@@ -39,7 +39,7 @@ data/synthetic/      generated sample data (git-ignored outputs)
 ## Roadmap
 
 - [x] Project scaffold + synthetic FHIR generator
-- [ ] Bronze ingestion for FHIR bundles and HL7 ADT feeds
+- [x] Bronze ingestion for FHIR bundles and HL7 ADT feeds
 - [ ] Silver conformance: dedupe, SCD2 patient dimension, quarantine
 - [ ] Gold marts: patient 360, PMPM claims, readmissions
 - [ ] dbt models + tests for gold layer
