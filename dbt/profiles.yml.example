@@ -1,0 +1,10 @@
+# Copy to profiles.yml (git-ignored) and adjust. DuckDB for local dev;
+# the model SQL is standard SQL and ports to Snowflake/Databricks by
+# swapping the adapter. No credentials belong in this file.
+healthcare_de:
+  target: dev
+  outputs:
+    dev:
+      type: duckdb
+      path: healthcare_de.duckdb
+      schema: main

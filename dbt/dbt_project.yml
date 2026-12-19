@@ -1,0 +1,17 @@
+name: healthcare_de
+version: '1.0.0'
+config-version: 2
+profile: healthcare_de
+model-paths: ["models"]
+test-paths: ["tests"]
+macro-paths: ["macros"]
+target-path: target
+clean-targets: [target, dbt_packages]
+models:
+  healthcare_de:
+    staging:
+      +materialized: view
+      +schema: staging
+    marts:
+      +materialized: table
+      +schema: gold

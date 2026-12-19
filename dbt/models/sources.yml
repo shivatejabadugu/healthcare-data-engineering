@@ -1,0 +1,34 @@
+version: 2
+sources:
+  - name: silver
+    description: Conformed silver layer produced by src/healthcare_de (silver.py, gold.py fact conformance).
+    schema: silver
+    tables:
+      - name: dim_patient
+        description: SCD Type 2 patient dimension; one current row per patient.
+        columns:
+          - name: patient_key
+            tests: [unique, not_null]
+          - name: patient_id
+            tests: [not_null]
+          - name: is_current
+            tests: [not_null]
+      - name: fact_encounter
+        description: Conformed Encounter facts (IMP/AMB/EMER), quarantined rows excluded.
+        columns:
+          - name: encounter_id
+            tests: [unique, not_null]
+          - name: patient_id
+            tests: [not_null]
+          - name: encounter_class
+            tests:
+              - accepted_values: {values: ['IMP', 'AMB', 'EMER']}
+      - name: fact_claim
+        description: Conformed Claim facts; total is exact decimal money, never float.
+        columns:
+          - name: claim_id
+            tests: [unique, not_null]
+          - name: patient_id
+            tests: [not_null]
+          - name: total
+            tests: [not_null]

@@ -1,0 +1,34 @@
+version: 2
+models:
+  - name: mart_patient_360
+    description: One row per current patient with encounter and claim rollups.
+    columns:
+      - name: patient_key
+        tests: [unique, not_null]
+      - name: patient_id
+        tests: [unique, not_null]
+      - name: encounter_count
+        tests: [not_null]
+      - name: total_claim_cost
+        tests: [not_null]
+  - name: mart_pmpm
+    description: Claim cost per member per month by service month.
+    columns:
+      - name: service_month
+        tests: [unique, not_null]
+      - name: pmpm
+        tests: [not_null]
+      - name: member_months
+        tests: [not_null]
+  - name: mart_readmissions
+    description: Inpatient admissions 1-30 days after a prior inpatient discharge.
+    columns:
+      - name: readmission_encounter_id
+        tests: [unique, not_null]
+      - name: patient_id
+        tests:
+          - relationships:
+              to: ref('stg_dim_patient')
+              field: patient_id
+      - name: days_since_discharge
+        tests: [not_null]

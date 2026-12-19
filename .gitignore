@@ -4,3 +4,7 @@ __pycache__/
 .venv/
 data/synthetic/*.json
 data/synthetic/*.parquet
+dbt/target/
+dbt/dbt_packages/
+dbt/profiles.yml
+dbt/*.duckdb
