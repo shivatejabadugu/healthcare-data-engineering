@@ -41,7 +41,7 @@ data/synthetic/      generated sample data (git-ignored outputs)
 - [x] Project scaffold + synthetic FHIR generator
 - [x] Bronze ingestion for FHIR bundles and HL7 ADT feeds
 - [x] Silver conformance: dedupe, SCD2 patient dimension, quarantine
-- [ ] Gold marts: patient 360, PMPM claims, readmissions
+- [x] Gold marts: patient 360, PMPM claims, readmissions
 - [ ] dbt models + tests for gold layer
 - [ ] Data-quality reconciliation report
 - [ ] Airflow DAGs and CI
