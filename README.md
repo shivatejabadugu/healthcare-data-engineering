@@ -19,7 +19,9 @@ repository. All records are generated locally with deterministic seeds.
 - **Gold layer** — analytics-ready marts: patient 360, encounter
   throughput, claims cost per member per month (PMPM), readmission flags.
 - **Data quality** — row-count reconciliation bronze → silver → gold,
-  referential-integrity checks, and freshness SLAs.
+  referential-integrity checks, and freshness SLAs, rendered as a
+  pass/warn/fail report (JSON + Markdown) by
+  `python -m healthcare_de.quality`.
 - **Orchestration** — Airflow-style DAG definitions with idempotent,
   re-runnable tasks.
 
@@ -43,7 +45,7 @@ data/synthetic/      generated sample data (git-ignored outputs)
 - [x] Silver conformance: dedupe, SCD2 patient dimension, quarantine
 - [x] Gold marts: patient 360, PMPM claims, readmissions
 - [x] dbt models + tests for gold layer
-- [ ] Data-quality reconciliation report
+- [x] Data-quality reconciliation report
 - [ ] Airflow DAGs and CI
 
 Built incrementally — one real change at a time.
