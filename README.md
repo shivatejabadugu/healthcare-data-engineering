@@ -22,8 +22,15 @@ repository. All records are generated locally with deterministic seeds.
   referential-integrity checks, and freshness SLAs, rendered as a
   pass/warn/fail report (JSON + Markdown) by
   `python -m healthcare_de.quality`.
-- **Orchestration** — Airflow-style DAG definitions with idempotent,
-  re-runnable tasks.
+- **Orchestration** — a daily Airflow DAG
+  (`dags/healthcare_medallion_dag.py`): bronze → silver → gold →
+  quality gate, idempotent by logical date so retries and backfills
+  replace a day's partitions instead of duplicating rows. The stage
+  functions live in `healthcare_de.pipeline` and run without Airflow:
+  `python -m healthcare_de.pipeline --logical-date 2026-01-15`.
+- **CI** — GitHub Actions workflow (`.github/workflows/ci.yml`) runs
+  the unit tests on Python 3.10/3.12 plus an end-to-end pipeline smoke
+  test on every push and pull request.
 
 ## Stack
 
@@ -32,7 +39,8 @@ Python · PySpark · Delta Lake · dbt · SQL · Airflow · pytest
 ## Layout
 
 ```
-src/healthcare_de/   ingestion, transforms, quality checks
+src/healthcare_de/   ingestion, transforms, quality checks, pipeline stages
+dags/                Airflow DAG (thin: calls healthcare_de.pipeline)
 tests/               unit tests (pytest)
 docs/                architecture and data-model notes
 data/synthetic/      generated sample data (git-ignored outputs)
@@ -46,6 +54,7 @@ data/synthetic/      generated sample data (git-ignored outputs)
 - [x] Gold marts: patient 360, PMPM claims, readmissions
 - [x] dbt models + tests for gold layer
 - [x] Data-quality reconciliation report
-- [ ] Airflow DAGs and CI
+- [x] Airflow DAGs
+- [ ] CI (workflow written; pending GitHub App `workflows` permission to push it)
 
 Built incrementally — one real change at a time.
