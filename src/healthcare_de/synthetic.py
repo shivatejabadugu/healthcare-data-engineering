@@ -1,7 +1,8 @@
 """Deterministic synthetic healthcare data generator.
 
-Generates FHIR-R4-shaped Patient, Encounter and Claim records with a fixed
-seed so tests and demos are reproducible. No real patient data is used.
+Generates FHIR-R4-shaped Patient, Encounter, Claim and Condition records
+with a fixed seed so tests and demos are reproducible. No real patient
+data is used.
 """
 
 from __future__ import annotations
@@ -120,3 +121,59 @@ def generate_claims(encounters: list[dict], seed: int = 42) -> list[dict]:
             "total": {"value": round(total, 2), "currency": "USD"},
         })
     return claims
+
+
+# (ICD-10 code, display, is_chronic) -- the diagnosis catalog Conditions
+# are drawn from. Chronic flags drive the silver chronic-condition
+# classification, so generator and conformance agree by construction.
+CONDITION_CATALOG = [
+    ("E11.9", "Type 2 diabetes mellitus without complications", True),
+    ("I10", "Essential (primary) hypertension", True),
+    ("J45.909", "Unspecified asthma, uncomplicated", True),
+    ("N18.3", "Chronic kidney disease, stage 3", True),
+    ("I50.9", "Heart failure, unspecified", True),
+    ("E78.5", "Hyperlipidemia, unspecified", True),
+    ("J06.9", "Acute upper respiratory infection, unspecified", False),
+    ("M54.5", "Low back pain", False),
+    ("S52.501A", "Unspecified fracture of the lower end of right radius", False),
+]
+
+
+def generate_conditions(patients: list[Patient], seed: int = 42) -> list[dict]:
+    """Generate 0-3 FHIR Condition resources per patient, deterministically.
+
+    A patient never gets the same ICD-10 code twice (a problem list holds
+    one row per diagnosis), chronic conditions stay ``active`` while acute
+    ones are usually ``resolved``, and onset is never before birth.
+    """
+    rng = random.Random(seed + 3)
+    conditions = []
+    for patient in patients:
+        catalog = list(CONDITION_CATALOG)
+        rng.shuffle(catalog)
+        for code, display, is_chronic in catalog[: rng.randint(0, 3)]:
+            earliest = max(patient.birth_date, date(2015, 1, 1))
+            span = max((date(2025, 12, 31) - earliest).days, 0)
+            onset = earliest + timedelta(days=rng.randrange(0, span + 1))
+            status = "active" if is_chronic or rng.random() < 0.25 else "resolved"
+            conditions.append({
+                "resourceType": "Condition",
+                "id": f"cond-{len(conditions):06d}",
+                "clinicalStatus": {"coding": [{
+                    "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+                    "code": status,
+                }]},
+                "category": [{"coding": [{
+                    "system": "http://terminology.hl7.org/CodeSystem/condition-category",
+                    "code": "problem-list-item",
+                }]}],
+                "code": {"coding": [{
+                    "system": "http://hl7.org/fhir/sid/icd-10-cm",
+                    "code": code,
+                    "display": display,
+                }], "text": display},
+                "subject": {"reference": f"Patient/{patient.patient_id}"},
+                "onsetDateTime": onset.isoformat(),
+                "recordedDate": onset.isoformat(),
+            })
+    return conditions

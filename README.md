@@ -22,6 +22,11 @@ repository. All records are generated locally with deterministic seeds.
   referential-integrity checks, and freshness SLAs, rendered as a
   pass/warn/fail report (JSON + Markdown) by
   `python -m healthcare_de.quality`.
+- **Conditions / problem list** — synthetic FHIR `Condition` resources
+  conformed in silver (`healthcare_de.conditions`): one row per
+  (patient, ICD-10 code) with latest clinical status winning, chronic
+  classification derived from the code, quarantine with reasons, and
+  distinct-patient prevalence per diagnosis.
 - **Orchestration** — a daily Airflow DAG
   (`dags/healthcare_medallion_dag.py`): bronze → silver → gold →
   quality gate, idempotent by logical date so retries and backfills
@@ -56,5 +61,8 @@ data/synthetic/      generated sample data (git-ignored outputs)
 - [x] Data-quality reconciliation report
 - [x] Airflow DAGs
 - [ ] CI (workflow written; pending GitHub App `workflows` permission to push it)
+- [x] FHIR Condition: synthetic problem list, silver conformance, prevalence
+- [ ] FHIR Observation (vitals/labs) + MedicationRequest
+- [ ] Streaming ingestion (Kafka-style micro-batch) for ADT events
 
 Built incrementally — one real change at a time.
