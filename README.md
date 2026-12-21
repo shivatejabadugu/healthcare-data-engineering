@@ -79,4 +79,3 @@ data/synthetic/      generated sample data (git-ignored outputs)
 - [x] FHIR Observation (vitals/labs) + MedicationRequest
 - [x] Streaming ingestion (Kafka-style micro-batch) for ADT events
 
-Built incrementally — one real change at a time.
