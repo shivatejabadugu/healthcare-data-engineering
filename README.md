@@ -40,6 +40,13 @@ repository. All records are generated locally with deterministic seeds.
   replace a day's partitions instead of duplicating rows. The stage
   functions live in `healthcare_de.pipeline` and run without Airflow:
   `python -m healthcare_de.pipeline --logical-date 2026-01-15`.
+- **Streaming ADT** — Kafka-style micro-batch ingestion
+  (`healthcare_de.streaming`): patient-keyed partitioning with stable
+  CRC32 hashing, offsets committed per batch, duplicate control-id and
+  replay protection (exactly-once effect), watermark with late-event
+  quarantine, poison-pill handling, and checkpoint/restore — maintaining
+  a live inpatient census from A01/A08/A03 events. Demo:
+  `python -m healthcare_de.streaming`.
 - **CI** — GitHub Actions workflow (`.github/workflows/ci.yml`) runs
   the unit tests on Python 3.10/3.12 plus an end-to-end pipeline smoke
   test on every push and pull request.
@@ -70,6 +77,6 @@ data/synthetic/      generated sample data (git-ignored outputs)
 - [ ] CI (workflow written; pending GitHub App `workflows` permission to push it)
 - [x] FHIR Condition: synthetic problem list, silver conformance, prevalence
 - [x] FHIR Observation (vitals/labs) + MedicationRequest
-- [ ] Streaming ingestion (Kafka-style micro-batch) for ADT events
+- [x] Streaming ingestion (Kafka-style micro-batch) for ADT events
 
 Built incrementally — one real change at a time.
