@@ -47,6 +47,14 @@ repository. All records are generated locally with deterministic seeds.
   quarantine, poison-pill handling, and checkpoint/restore — maintaining
   a live inpatient census from A01/A08/A03 events. Demo:
   `python -m healthcare_de.streaming`.
+- **Databricks notebooks** — `notebooks/` holds Databricks
+  source-format PySpark versions of the medallion pipeline against
+  Unity Catalog Delta tables. `01_bronze_ingestion.py` lands raw FHIR
+  NDJSON with ingestion metadata and a SHA-256 payload hash, writing
+  through a Delta `MERGE` keyed on
+  `(record_type, natural_key, payload_hash)` so batch replays insert
+  nothing twice. Catalog/schema/path are widgets with placeholder
+  defaults; no credentials live in the notebooks.
 - **CI** — GitHub Actions workflow (`.github/workflows/ci.yml`) runs
   the unit tests on Python 3.10/3.12 plus an end-to-end pipeline smoke
   test on every push and pull request.
@@ -60,6 +68,7 @@ Python · PySpark · Delta Lake · dbt · SQL · Airflow · pytest
 ```
 src/healthcare_de/   ingestion, transforms, quality checks, pipeline stages
 dags/                Airflow DAG (thin: calls healthcare_de.pipeline)
+notebooks/           Databricks PySpark notebooks (bronze/silver/gold)
 tests/               unit tests (pytest)
 docs/                architecture and data-model notes
 data/synthetic/      generated sample data (git-ignored outputs)
@@ -78,4 +87,38 @@ data/synthetic/      generated sample data (git-ignored outputs)
 - [x] FHIR Condition: synthetic problem list, silver conformance, prevalence
 - [x] FHIR Observation (vitals/labs) + MedicationRequest
 - [x] Streaming ingestion (Kafka-style micro-batch) for ADT events
+
+### Phase 2 — Portfolio-grade
+
+- [ ] Databricks/PySpark notebooks: bronze, silver, gold (Delta MERGE,
+      medallion tables in Unity Catalog)
+- [ ] Power BI dashboard spec (`docs/powerbi.md`): data model + DAX
+      measures for PMPM, readmissions, prevalence
+- [ ] Architecture diagram (`docs/architecture.md`): Mermaid + narrative
+- [ ] Data contracts (`contracts/`): YAML per source — schema, SLAs,
+      quality rules, owners
+- [ ] README results section with real run outputs/metrics from
+      synthetic data
+- [ ] CONTRIBUTING + LICENSE polish
+
+### Phase 3 — Production-style
+
+- [ ] Terraform: storage module
+- [ ] Terraform: Databricks workspace module
+- [ ] Terraform: Unity Catalog metastore, catalogs, schemas
+- [ ] Terraform: IAM/roles
+- [ ] Delta Lake table DDL + OPTIMIZE/ZORDER/VACUUM maintenance jobs
+- [ ] Unity Catalog governance: grants
+- [ ] Unity Catalog governance: row filters / PHI column masking
+- [ ] Lineage documentation
+- [ ] Monitoring/alerting: pipeline SLA checks
+- [ ] Monitoring/alerting: freshness + volume anomaly checks, alert payloads
+- [ ] FHIR Encounter expansion (generator + silver + tests)
+- [ ] FHIR Procedure (generator + silver + tests)
+- [ ] FHIR DiagnosticReport (generator + silver + tests)
+- [ ] FHIR Coverage (generator + silver + tests)
+- [ ] FHIR Practitioner (generator + silver + tests)
+- [ ] Incremental CDC-style loads with merge keys
+- [ ] Backfill/replay tooling
+- [ ] Performance tuning notes: partition/clustering choices
 
