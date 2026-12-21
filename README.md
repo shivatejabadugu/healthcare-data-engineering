@@ -27,6 +27,13 @@ repository. All records are generated locally with deterministic seeds.
   (patient, ICD-10 code) with latest clinical status winning, chronic
   classification derived from the code, quarantine with reasons, and
   distinct-patient prevalence per diagnosis.
+- **Observations + medications** — synthetic FHIR `Observation`
+  vitals/labs (LOINC + UCUM) conformed in silver
+  (`healthcare_de.observations`) with reference-range abnormal flags
+  derived from the value and unit mismatches quarantined, plus
+  `MedicationRequest` orders (`healthcare_de.medications`) collapsed to
+  one current row per (patient, RxNorm code) with active-med lists and
+  polypharmacy (≥5 active) counts.
 - **Orchestration** — a daily Airflow DAG
   (`dags/healthcare_medallion_dag.py`): bronze → silver → gold →
   quality gate, idempotent by logical date so retries and backfills
@@ -62,7 +69,7 @@ data/synthetic/      generated sample data (git-ignored outputs)
 - [x] Airflow DAGs
 - [ ] CI (workflow written; pending GitHub App `workflows` permission to push it)
 - [x] FHIR Condition: synthetic problem list, silver conformance, prevalence
-- [ ] FHIR Observation (vitals/labs) + MedicationRequest
+- [x] FHIR Observation (vitals/labs) + MedicationRequest
 - [ ] Streaming ingestion (Kafka-style micro-batch) for ADT events
 
 Built incrementally — one real change at a time.

@@ -1,6 +1,7 @@
 """Deterministic synthetic healthcare data generator.
 
-Generates FHIR-R4-shaped Patient, Encounter, Claim and Condition records
+Generates FHIR-R4-shaped Patient, Encounter, Claim, Condition, Observation
+and MedicationRequest records
 with a fixed seed so tests and demos are reproducible. No real patient
 data is used.
 """
@@ -177,3 +178,100 @@ def generate_conditions(patients: list[Patient], seed: int = 42) -> list[dict]:
                 "recordedDate": onset.isoformat(),
             })
     return conditions
+
+
+# (LOINC code, display, UCUM unit, plausible low, plausible high) -- the
+# vitals/labs catalog Observations are drawn from. Ranges are wider than
+# the silver reference ranges so generated data contains genuinely
+# abnormal results, not only normal ones.
+OBSERVATION_CATALOG = [
+    ("4548-4", "Hemoglobin A1c/Hemoglobin.total in Blood", "%", 4.5, 11.0),
+    ("2345-7", "Glucose [Mass/volume] in Serum or Plasma", "mg/dL", 60.0, 320.0),
+    ("8480-6", "Systolic blood pressure", "mm[Hg]", 90.0, 190.0),
+    ("39156-5", "Body mass index (BMI) [Ratio]", "kg/m2", 16.0, 45.0),
+    ("2160-0", "Creatinine [Mass/volume] in Serum or Plasma", "mg/dL", 0.4, 3.5),
+]
+
+
+def generate_observations(patients: list[Patient], seed: int = 42) -> list[dict]:
+    """Generate 0-6 FHIR Observation resources per patient, deterministically.
+
+    Each observation is one LOINC-coded vital/lab with a UCUM unit and a
+    2025 effective date, status ``final`` -- the shape silver conformance
+    expects, with values spanning normal and abnormal ranges.
+    """
+    rng = random.Random(seed + 4)
+    observations = []
+    for patient in patients:
+        for _ in range(rng.randint(0, 6)):
+            code, display, unit, low, high = rng.choice(OBSERVATION_CATALOG)
+            effective = date(2025, 1, 1) + timedelta(days=rng.randrange(0, 365))
+            observations.append({
+                "resourceType": "Observation",
+                "id": f"obs-{len(observations):06d}",
+                "status": "final",
+                "category": [{"coding": [{
+                    "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                    "code": "laboratory" if code in ("4548-4", "2345-7", "2160-0") else "vital-signs",
+                }]}],
+                "code": {"coding": [{
+                    "system": "http://loinc.org",
+                    "code": code,
+                    "display": display,
+                }], "text": display},
+                "subject": {"reference": f"Patient/{patient.patient_id}"},
+                "effectiveDateTime": effective.isoformat(),
+                "valueQuantity": {
+                    "value": round(rng.uniform(low, high), 2),
+                    "unit": unit,
+                    "system": "http://unitsofmeasure.org",
+                    "code": unit,
+                },
+            })
+    return observations
+
+
+# (RxNorm code, display, dosage instruction) -- medications drawn for
+# MedicationRequest generation; chronic-disease staples plus acute courses.
+MEDICATION_CATALOG = [
+    ("860975", "metformin hydrochloride 500 MG Oral Tablet", "500 mg by mouth twice daily"),
+    ("314076", "lisinopril 10 MG Oral Tablet", "10 mg by mouth once daily"),
+    ("83367", "atorvastatin 20 MG Oral Tablet", "20 mg by mouth at bedtime"),
+    ("745752", "albuterol 0.09 MG/ACTUAT Metered Dose Inhaler", "2 puffs every 4 hours as needed"),
+    ("197361", "amoxicillin 500 MG Oral Capsule", "500 mg by mouth three times daily for 7 days"),
+    ("866924", "furosemide 40 MG Oral Tablet", "40 mg by mouth once daily"),
+    ("1049221", "insulin glargine 100 UNT/ML Injectable Solution", "20 units subcutaneously at bedtime"),
+]
+
+
+def generate_medication_requests(patients: list[Patient], seed: int = 42) -> list[dict]:
+    """Generate 0-7 FHIR MedicationRequest resources per patient, deterministically.
+
+    A patient never gets the same RxNorm code twice (one current order per
+    medication), most orders are ``active`` and the rest ``completed`` or
+    ``stopped``, so active-med and polypharmacy logic has real signal.
+    """
+    rng = random.Random(seed + 5)
+    requests = []
+    for patient in patients:
+        catalog = list(MEDICATION_CATALOG)
+        rng.shuffle(catalog)
+        for code, display, dosage in catalog[: rng.randint(0, 7)]:
+            authored = date(2025, 1, 1) + timedelta(days=rng.randrange(0, 365))
+            status = rng.choices(
+                ["active", "completed", "stopped"], weights=[7, 2, 1])[0]
+            requests.append({
+                "resourceType": "MedicationRequest",
+                "id": f"med-{len(requests):06d}",
+                "status": status,
+                "intent": "order",
+                "medicationCodeableConcept": {"coding": [{
+                    "system": "http://www.nlm.nih.gov/research/umls/rxnorm",
+                    "code": code,
+                    "display": display,
+                }], "text": display},
+                "subject": {"reference": f"Patient/{patient.patient_id}"},
+                "authoredOn": authored.isoformat(),
+                "dosageInstruction": [{"text": dosage}],
+            })
+    return requests
