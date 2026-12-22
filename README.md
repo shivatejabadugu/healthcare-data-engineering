@@ -57,7 +57,11 @@ repository. All records are generated locally with deterministic seeds.
   quarantines validation failures with reasons, and builds the SCD2
   patient dimension with window functions, applied via Delta `MERGE`
   on the stable surrogate `patient_key` (new versions insert, closed
-  versions update). Catalog/schema/path are widgets with placeholder
+  versions update). `03_gold_marts.py` conforms Encounter/Claim facts
+  from bronze (dedupe, quarantine with reasons, `DECIMAL(18,2)` money)
+  and builds patient 360, PMPM (member denominator), and 30-day
+  readmissions, each applied as a full-rebuild Delta `MERGE` on its
+  natural key. Catalog/schema/path are widgets with placeholder
   defaults; no credentials live in the notebooks.
 - **CI** — GitHub Actions workflow (`.github/workflows/ci.yml`) runs
   the unit tests on Python 3.10/3.12 plus an end-to-end pipeline smoke
@@ -94,7 +98,7 @@ data/synthetic/      generated sample data (git-ignored outputs)
 
 ### Phase 2 — Portfolio-grade
 
-- [ ] Databricks/PySpark notebooks: bronze, silver, gold (Delta MERGE,
+- [x] Databricks/PySpark notebooks: bronze, silver, gold (Delta MERGE,
       medallion tables in Unity Catalog)
 - [ ] Power BI dashboard spec (`docs/powerbi.md`): data model + DAX
       measures for PMPM, readmissions, prevalence
