@@ -53,7 +53,11 @@ repository. All records are generated locally with deterministic seeds.
   NDJSON with ingestion metadata and a SHA-256 payload hash, writing
   through a Delta `MERGE` keyed on
   `(record_type, natural_key, payload_hash)` so batch replays insert
-  nothing twice. Catalog/schema/path are widgets with placeholder
+  nothing twice. `02_silver_conformance.py` dedupes bronze patients,
+  quarantines validation failures with reasons, and builds the SCD2
+  patient dimension with window functions, applied via Delta `MERGE`
+  on the stable surrogate `patient_key` (new versions insert, closed
+  versions update). Catalog/schema/path are widgets with placeholder
   defaults; no credentials live in the notebooks.
 - **CI** — GitHub Actions workflow (`.github/workflows/ci.yml`) runs
   the unit tests on Python 3.10/3.12 plus an end-to-end pipeline smoke

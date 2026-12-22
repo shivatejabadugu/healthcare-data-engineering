@@ -13,6 +13,7 @@ import pytest
 
 NOTEBOOKS = Path(__file__).resolve().parents[1] / "notebooks"
 BRONZE = NOTEBOOKS / "01_bronze_ingestion.py"
+SILVER = NOTEBOOKS / "02_silver_conformance.py"
 
 
 def _load(path):
@@ -52,6 +53,62 @@ def test_bronze_columns_cover_ingestion_metadata():
     assert nb.BRONZE_COLUMNS == [
         "batch_id", "source_system", "ingested_at", "ingested_date",
         "record_type", "natural_key", "payload_hash", "payload",
+    ]
+
+
+def test_silver_notebook_is_databricks_source_format():
+    text = SILVER.read_text(encoding="utf-8")
+    assert text.startswith("# Databricks notebook source")
+    assert "# COMMAND ----------" in text
+    assert "# MAGIC %md" in text
+    compile(text, str(SILVER), "exec")
+
+
+def test_silver_qualified_tables_and_merge_keys():
+    nb = _load(SILVER)
+    assert nb.qualified_table("healthcare", "silver", nb.DIM_PATIENT_TABLE) == (
+        "healthcare.silver.dim_patient"
+    )
+    assert nb.qualified_table(
+        "healthcare", "silver", nb.QUARANTINE_TABLE
+    ) == "healthcare.silver.quarantine_patient"
+    for bad in ("silver; DROP TABLE x", "", "a b"):
+        with pytest.raises(ValueError):
+            nb.qualified_table("healthcare", bad, nb.DIM_PATIENT_TABLE)
+    assert nb.dim_patient_merge_condition() == (
+        "target.patient_key = source.patient_key"
+    )
+    condition = nb.quarantine_merge_condition()
+    for column in ("record_type", "natural_key", "payload_hash"):
+        assert f"target.{column} = source.{column}" in condition
+
+
+def test_silver_rules_match_python_module():
+    """Notebook validation must not drift from healthcare_de.silver."""
+    import sys
+
+    sys.path.insert(0, str(NOTEBOOKS.parent / "src"))
+    from healthcare_de import silver
+
+    nb = _load(SILVER)
+    assert nb.TRACKED_ATTRIBUTES == silver.TRACKED_ATTRIBUTES
+    assert set(nb.VALID_GENDERS) == silver.VALID_GENDERS
+    # Same reasons, same first-failure order as _patient_observation.
+    assert nb.QUARANTINE_REASONS == (
+        "missing_patient_id",
+        "missing_patient_name",
+        "invalid_birth_date",
+        "birth_date_after_ingestion",
+        "invalid_gender",
+    )
+    assert nb.DIM_PATIENT_COLUMNS == [
+        "patient_key", "patient_id", "given_name", "family_name",
+        "birth_date", "gender", "effective_from", "effective_to",
+        "is_current", "source_system",
+    ]
+    assert nb.QUARANTINE_COLUMNS == [
+        "record_type", "natural_key", "payload_hash", "batch_id",
+        "source_system", "ingested_at", "reason",
     ]
 
 
