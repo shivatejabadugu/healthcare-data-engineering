@@ -63,6 +63,14 @@ repository. All records are generated locally with deterministic seeds.
   readmissions, each applied as a full-rebuild Delta `MERGE` on its
   natural key. Catalog/schema/path are widgets with placeholder
   defaults; no credentials live in the notebooks.
+- **Power BI spec** — `docs/powerbi.md` specifies the semantic model
+  over the gold marts: star schema (patient/date/condition dimensions,
+  encounter/claim/condition facts, PMPM/readmission/patient-360 marts),
+  single-direction relationships, and DAX measures for PMPM (member
+  denominator, ratio of sums), 30-day readmission rate (matured
+  discharge denominator), and condition prevalence (distinct active
+  patients over current population), with page layouts, RLS pattern,
+  and tie-out checks against the Python/dbt definitions.
 - **CI** — GitHub Actions workflow (`.github/workflows/ci.yml`) runs
   the unit tests on Python 3.10/3.12 plus an end-to-end pipeline smoke
   test on every push and pull request.
@@ -100,7 +108,7 @@ data/synthetic/      generated sample data (git-ignored outputs)
 
 - [x] Databricks/PySpark notebooks: bronze, silver, gold (Delta MERGE,
       medallion tables in Unity Catalog)
-- [ ] Power BI dashboard spec (`docs/powerbi.md`): data model + DAX
+- [x] Power BI dashboard spec (`docs/powerbi.md`): data model + DAX
       measures for PMPM, readmissions, prevalence
 - [ ] Architecture diagram (`docs/architecture.md`): Mermaid + narrative
 - [ ] Data contracts (`contracts/`): YAML per source — schema, SLAs,
