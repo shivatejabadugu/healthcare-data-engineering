@@ -71,6 +71,13 @@ repository. All records are generated locally with deterministic seeds.
   discharge denominator), and condition prevalence (distinct active
   patients over current population), with page layouts, RLS pattern,
   and tie-out checks against the Python/dbt definitions.
+- **Architecture** — `docs/architecture.md` diagrams the platform in
+  Mermaid (system context, daily batch sequence, streaming ADT path,
+  silver→gold data model, deployment view) with a component map tying
+  every box to a real file, the idempotency/quarantine/reconciliation
+  decisions, failure-and-replay behaviour, and an explicit
+  not-built-yet list. Tests pin the doc to the repo so the diagram
+  cannot drift from the code.
 - **CI** — GitHub Actions workflow (`.github/workflows/ci.yml`) runs
   the unit tests on Python 3.10/3.12 plus an end-to-end pipeline smoke
   test on every push and pull request.
@@ -110,7 +117,7 @@ data/synthetic/      generated sample data (git-ignored outputs)
       medallion tables in Unity Catalog)
 - [x] Power BI dashboard spec (`docs/powerbi.md`): data model + DAX
       measures for PMPM, readmissions, prevalence
-- [ ] Architecture diagram (`docs/architecture.md`): Mermaid + narrative
+- [x] Architecture diagram (`docs/architecture.md`): Mermaid + narrative
 - [ ] Data contracts (`contracts/`): YAML per source — schema, SLAs,
       quality rules, owners
 - [ ] README results section with real run outputs/metrics from
