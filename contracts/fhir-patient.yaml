@@ -1,0 +1,55 @@
+# Data contract: FHIR R4 Patient feed. See contracts/README.md.
+contract_id: fhir-patient
+version: 1.0.0
+status: active
+source:
+  system: synthetic-ehr          # placeholder; synthetic feed only
+  format: FHIR R4 Bundle (application/fhir+json)
+  record_type: Patient
+  natural_key: id
+  delivery: daily batch file drop
+  freshness_sla_hours: 24
+  completeness: full population snapshot per batch; replays deduped
+owner:
+  producer_team: ehr-integration (placeholder)
+  consumer_team: data-platform (placeholder)
+  contact: data-platform@example.invalid
+schema:
+  - {name: resourceType, type: string, required: true, phi: false, allowed: [Patient]}
+  - {name: id, type: string, required: true, phi: true, notes: stable patient identifier; bronze natural_key}
+  - {name: "name[0].given[0]", type: string, required: true, phi: true}
+  - {name: "name[0].family", type: string, required: true, phi: true}
+  - {name: birthDate, type: date, required: true, phi: true, format: YYYY-MM-DD}
+  - {name: gender, type: string, required: true, phi: true, allowed: [female, male, other, unknown]}
+quality_rules:
+  - id: patient-identity
+    rule: resourceType and id present on every Bundle entry
+    severity: fail-batch
+    quarantine_reason: null  # bronze raises; batch never partially lands
+    enforced_in: healthcare_de.bronze.ingest_fhir_bundle
+  - id: patient-required-fields
+    rule: id, given name, and family name non-empty
+    severity: quarantine
+    quarantine_reason: missing_patient_id / missing_patient_name
+    enforced_in: healthcare_de.silver
+  - id: patient-birth-date
+    rule: birthDate parses as a date and is not after ingested_at
+    severity: quarantine
+    quarantine_reason: invalid_birth_date / birth_date_after_ingestion
+    enforced_in: healthcare_de.silver
+  - id: patient-gender-valueset
+    rule: gender in the allowed value set
+    severity: quarantine
+    quarantine_reason: invalid_gender
+    enforced_in: healthcare_de.silver
+  - id: feed-freshness
+    rule: newest ingested_at within freshness_sla_hours of the run clock
+    severity: fail-gate
+    quarantine_reason: null
+    enforced_in: healthcare_de.quality.check_freshness
+downstream:
+  - healthcare_de.silver.build_patient_dimension  # SCD Type 2 dim_patient
+  - gold patient 360 / PMPM member denominator
+notes:
+  - Same id with changed attributes is a new SCD2 version, not an error.
+  - HL7 ADT PID facts conform into the same patient dimension.

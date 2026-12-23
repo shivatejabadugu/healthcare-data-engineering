@@ -1,0 +1,63 @@
+# Data contract: FHIR R4 MedicationRequest feed. See contracts/README.md.
+contract_id: fhir-medication-request
+version: 1.0.0
+status: active
+source:
+  system: synthetic-ehr          # placeholder; synthetic feed only
+  format: FHIR R4 Bundle (application/fhir+json)
+  record_type: MedicationRequest
+  natural_key: id
+  delivery: daily batch file drop
+  freshness_sla_hours: 24
+  completeness: all orders created or status-changed since previous batch
+owner:
+  producer_team: ehr-integration (placeholder)
+  consumer_team: data-platform (placeholder)
+  contact: data-platform@example.invalid
+schema:
+  - {name: resourceType, type: string, required: true, phi: false, allowed: [MedicationRequest]}
+  - {name: id, type: string, required: true, phi: false, notes: bronze natural_key}
+  - {name: status, type: string, required: true, phi: false, allowed: [active, on-hold, completed, stopped, cancelled]}
+  - {name: intent, type: string, required: true, phi: false, allowed: [order]}
+  - {name: "medicationCodeableConcept.coding[0].system", type: string, required: true, phi: false, allowed: ["http://www.nlm.nih.gov/research/umls/rxnorm"]}
+  - {name: "medicationCodeableConcept.coding[0].code", type: string, required: true, phi: true, format: RxNorm concept id (numeric)}
+  - {name: subject.reference, type: string, required: true, phi: true, format: Patient/<patient-id>}
+  - {name: authoredOn, type: date, required: true, phi: true, format: YYYY-MM-DD}
+  - {name: "dosageInstruction[0].text", type: string, required: false, phi: true}
+quality_rules:
+  - id: medication-patient-reference
+    rule: subject.reference resolves to Patient/<id>
+    severity: quarantine
+    quarantine_reason: missing_patient_reference
+    enforced_in: healthcare_de.medications
+  - id: medication-rxnorm-shape
+    rule: medication code is a numeric RxNorm concept id
+    severity: quarantine
+    quarantine_reason: invalid_rxnorm_code
+    enforced_in: healthcare_de.medications
+  - id: medication-status
+    rule: status in active, on-hold, completed, stopped, cancelled
+    severity: quarantine
+    quarantine_reason: invalid_status
+    enforced_in: healthcare_de.medications
+  - id: medication-authored-date
+    rule: authoredOn parses as a date and is not after ingested_at
+    severity: quarantine
+    quarantine_reason: invalid_authored_date / authored_after_ingestion
+    enforced_in: healthcare_de.medications
+  - id: medication-grain
+    rule: one current row per (patient, RxNorm code); an order re-sent as
+      its status moves supersedes the earlier version
+    severity: conform
+    quarantine_reason: null
+    enforced_in: healthcare_de.medications
+  - id: feed-freshness
+    rule: newest ingested_at within freshness_sla_hours of the run clock
+    severity: fail-gate
+    quarantine_reason: null
+    enforced_in: healthcare_de.quality.check_freshness
+downstream:
+  - silver medication conformance (healthcare_de.medications)
+  - active-med lists and polypharmacy (>=5 active) counts
+notes:
+  - Dosage text is carried for display only; no dose parsing is contracted.

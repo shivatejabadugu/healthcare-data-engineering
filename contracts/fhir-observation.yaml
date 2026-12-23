@@ -1,0 +1,70 @@
+# Data contract: FHIR R4 Observation (vitals/labs) feed. See contracts/README.md.
+contract_id: fhir-observation
+version: 1.0.0
+status: active
+source:
+  system: synthetic-ehr          # placeholder; synthetic feed only
+  format: FHIR R4 Bundle (application/fhir+json)
+  record_type: Observation
+  natural_key: id
+  delivery: daily batch file drop
+  freshness_sla_hours: 24
+  completeness: all final results since previous batch
+owner:
+  producer_team: ehr-integration (placeholder)
+  consumer_team: data-platform (placeholder)
+  contact: data-platform@example.invalid
+schema:
+  - {name: resourceType, type: string, required: true, phi: false, allowed: [Observation]}
+  - {name: id, type: string, required: true, phi: false, notes: bronze natural_key}
+  - {name: status, type: string, required: true, phi: false, allowed: [final, amended, corrected]}
+  - {name: "category[0].coding[0].code", type: string, required: true, phi: false, allowed: [laboratory, vital-signs]}
+  - {name: "code.coding[0].system", type: string, required: true, phi: false, allowed: ["http://loinc.org"]}
+  - {name: "code.coding[0].code", type: string, required: true, phi: true, format: LOINC}
+  - {name: subject.reference, type: string, required: true, phi: true, format: Patient/<patient-id>}
+  - {name: effectiveDateTime, type: date, required: true, phi: true, format: YYYY-MM-DD}
+  - {name: valueQuantity.value, type: decimal, required: true, phi: true}
+  - {name: valueQuantity.code, type: string, required: true, phi: false, format: UCUM, notes: must match the catalogued unit for the LOINC code}
+quality_rules:
+  - id: observation-patient-reference
+    rule: subject.reference resolves to Patient/<id>
+    severity: quarantine
+    quarantine_reason: missing_patient_reference
+    enforced_in: healthcare_de.observations
+  - id: observation-loinc-shape
+    rule: code.coding[0].code matches LOINC shape (digits, hyphen, check digit)
+    severity: quarantine
+    quarantine_reason: invalid_loinc_code
+    enforced_in: healthcare_de.observations
+  - id: observation-status
+    rule: status in final, amended, corrected; preliminary results do not conform
+    severity: quarantine
+    quarantine_reason: invalid_status
+    enforced_in: healthcare_de.observations
+  - id: observation-value-and-unit
+    rule: valueQuantity.value present; UCUM unit present and equal to the
+      catalogued unit for that LOINC code (no silent unit conversion)
+    severity: quarantine
+    quarantine_reason: missing_value / missing_unit / unexpected_unit
+    enforced_in: healthcare_de.observations
+  - id: observation-effective-date
+    rule: effectiveDateTime parses as a date and is not after ingested_at
+    severity: quarantine
+    quarantine_reason: invalid_effective_date / effective_after_ingestion
+    enforced_in: healthcare_de.observations
+  - id: observation-abnormal-flag
+    rule: abnormal flag derived in silver from value vs reference range
+      per LOINC code, never trusted from the feed
+    severity: conform
+    quarantine_reason: null
+    enforced_in: healthcare_de.observations
+  - id: feed-freshness
+    rule: newest ingested_at within freshness_sla_hours of the run clock
+    severity: fail-gate
+    quarantine_reason: null
+    enforced_in: healthcare_de.quality.check_freshness
+downstream:
+  - silver observation conformance (healthcare_de.observations)
+  - latest result per (patient, LOINC code) for patient 360
+notes:
+  - A unit change for a catalogued LOINC code is a breaking change: values in two units must never mix in one column.

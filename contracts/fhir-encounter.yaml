@@ -1,0 +1,52 @@
+# Data contract: FHIR R4 Encounter feed. See contracts/README.md.
+contract_id: fhir-encounter
+version: 1.0.0
+status: active
+source:
+  system: synthetic-ehr          # placeholder; synthetic feed only
+  format: FHIR R4 Bundle (application/fhir+json)
+  record_type: Encounter
+  natural_key: id
+  delivery: daily batch file drop
+  freshness_sla_hours: 24
+  completeness: all encounters finished or updated since previous batch
+owner:
+  producer_team: ehr-integration (placeholder)
+  consumer_team: data-platform (placeholder)
+  contact: data-platform@example.invalid
+schema:
+  - {name: resourceType, type: string, required: true, phi: false, allowed: [Encounter]}
+  - {name: id, type: string, required: true, phi: false, notes: bronze natural_key}
+  - {name: status, type: string, required: true, phi: false, allowed: [finished]}
+  - {name: class.code, type: string, required: true, phi: false, allowed: [IMP, AMB, EMER]}
+  - {name: subject.reference, type: string, required: true, phi: true, format: Patient/<patient-id>}
+  - {name: period.start, type: date, required: true, phi: true, format: YYYY-MM-DD}
+  - {name: period.end, type: date, required: false, phi: true, format: YYYY-MM-DD, notes: defaults to period.start when absent}
+  - {name: "reasonCode[0].text", type: string, required: false, phi: true}
+quality_rules:
+  - id: encounter-patient-reference
+    rule: subject.reference resolves to Patient/<id>
+    severity: quarantine
+    quarantine_reason: missing_patient_reference
+    enforced_in: healthcare_de.gold
+  - id: encounter-period
+    rule: period.start parses as a date; period.end not before period.start
+    severity: quarantine
+    quarantine_reason: invalid_encounter_period / encounter_end_before_start
+    enforced_in: healthcare_de.gold
+  - id: encounter-class-valueset
+    rule: class.code in IMP (inpatient), AMB (ambulatory), EMER (emergency)
+    severity: quarantine
+    quarantine_reason: "invalid_encounter_class:<code>" 
+    enforced_in: healthcare_de.gold
+  - id: feed-freshness
+    rule: newest ingested_at within freshness_sla_hours of the run clock
+    severity: fail-gate
+    quarantine_reason: null
+    enforced_in: healthcare_de.quality.check_freshness
+downstream:
+  - gold fact_encounter, encounter throughput
+  - gold 30-day readmissions (IMP discharges only)
+notes:
+  - Inpatient (IMP) period.end is the discharge date readmissions measure from.
+  - Referential integrity to dim_patient is checked by the quality gate.

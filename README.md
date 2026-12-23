@@ -78,6 +78,16 @@ repository. All records are generated locally with deterministic seeds.
   decisions, failure-and-replay behaviour, and an explicit
   not-built-yet list. Tests pin the doc to the repo so the diagram
   cannot drift from the code.
+- **Data contracts** — `contracts/` holds one YAML contract per source
+  feed (FHIR Patient/Encounter/Claim/Condition/Observation/
+  MedicationRequest + HL7 ADT): schema with per-field PHI flags,
+  freshness/completeness SLAs (24 h batch, 1 h ADT lateness), owners,
+  and quality rules naming the exact quarantine reason each violation
+  produces and the module that enforces it. `contracts/README.md`
+  covers enforcement points, semantic versioning/breaking changes,
+  and PHI handling; tests pin every contract to the generator fields,
+  conformance quarantine reasons, and quality-gate SLA defaults so
+  contracts cannot drift from the code.
 - **CI** — GitHub Actions workflow (`.github/workflows/ci.yml`) runs
   the unit tests on Python 3.10/3.12 plus an end-to-end pipeline smoke
   test on every push and pull request.
@@ -94,6 +104,7 @@ dags/                Airflow DAG (thin: calls healthcare_de.pipeline)
 notebooks/           Databricks PySpark notebooks (bronze/silver/gold)
 tests/               unit tests (pytest)
 docs/                architecture and data-model notes
+contracts/           YAML data contract per source feed
 data/synthetic/      generated sample data (git-ignored outputs)
 ```
 
@@ -118,7 +129,7 @@ data/synthetic/      generated sample data (git-ignored outputs)
 - [x] Power BI dashboard spec (`docs/powerbi.md`): data model + DAX
       measures for PMPM, readmissions, prevalence
 - [x] Architecture diagram (`docs/architecture.md`): Mermaid + narrative
-- [ ] Data contracts (`contracts/`): YAML per source — schema, SLAs,
+- [x] Data contracts (`contracts/`): YAML per source — schema, SLAs,
       quality rules, owners
 - [ ] README results section with real run outputs/metrics from
       synthetic data

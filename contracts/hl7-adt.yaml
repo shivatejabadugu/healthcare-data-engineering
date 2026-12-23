@@ -1,0 +1,57 @@
+# Data contract: HL7 v2 ADT feed (admit/discharge/update). See contracts/README.md.
+contract_id: hl7-adt
+version: 1.0.0
+status: active
+source:
+  system: synthetic-adt-feed     # placeholder; synthetic feed only
+  format: HL7 v2 pipe-delimited messages (MSH/PID/PV1/EVN)
+  record_type: "HL7:ADT^A01 / HL7:ADT^A03 / HL7:ADT^A08"
+  natural_key: MSH-10 message control id
+  delivery: streaming (Kafka-style micro-batch), batch landing also supported
+  freshness_sla_hours: 1
+  completeness: every ADT event once; replays deduped on MSH-10
+owner:
+  producer_team: ehr-integration (placeholder)
+  consumer_team: data-platform (placeholder)
+  contact: data-platform@example.invalid
+schema:
+  - {name: MSH-9, type: string, required: true, phi: false, allowed: ["ADT^A01", "ADT^A03", "ADT^A08"]}
+  - {name: MSH-10, type: string, required: true, phi: false, notes: message control id; bronze natural_key}
+  - {name: MSH-7, type: datetime, required: true, phi: false, notes: message datetime; event time for the watermark}
+  - {name: PID-3, type: string, required: true, phi: true, notes: patient identifier}
+  - {name: PID-5, type: string, required: true, phi: true, notes: family^given name}
+  - {name: PID-7, type: date, required: true, phi: true, format: YYYYMMDD}
+  - {name: PID-8, type: string, required: false, phi: true, allowed: [F, M, O, U]}
+  - {name: PV1-2, type: string, required: false, phi: false, notes: patient class}
+  - {name: PV1-19, type: string, required: false, phi: true, notes: visit number}
+  - {name: PV1-44, type: datetime, required: false, phi: true, notes: admit datetime; EVN-2 is the fallback}
+quality_rules:
+  - id: adt-message-shape
+    rule: MSH and PID segments present, MSH-9 is ADT, MSH-10 and PID-3 non-empty
+    severity: fail-batch
+    quarantine_reason: null  # bronze parse raises; streaming quarantines as poison pill
+    enforced_in: healthcare_de.bronze.parse_hl7_adt
+  - id: adt-control-id-replay
+    rule: same MSH-10 with identical content dedupes; same MSH-10 with
+      different content is a source bug and raises, never overwrites
+    severity: fail-batch
+    quarantine_reason: null
+    enforced_in: healthcare_de.bronze.ingest_hl7_messages
+  - id: adt-lateness
+    rule: event time no more than 3600s behind the newest event seen
+      (watermark); later events quarantine instead of rewriting history
+    severity: quarantine
+    quarantine_reason: "late: event time behind watermark"
+    enforced_in: healthcare_de.streaming
+  - id: adt-patient-conformance
+    rule: PID facts conform into the same SCD2 patient dimension as FHIR
+      Patient, under the same name/birth-date/gender rules
+    severity: quarantine
+    quarantine_reason: missing_patient_id / missing_patient_name / invalid_birth_date / invalid_gender
+    enforced_in: healthcare_de.silver
+downstream:
+  - silver patient dimension (healthcare_de.silver)
+  - streaming live inpatient census (healthcare_de.streaming): A01 admit, A08 update, A03 discharge
+notes:
+  - Offsets commit per micro-batch; checkpoint/restore must reproduce the
+    census exactly (exactly-once effect, duplicate control-id protection).

@@ -1,0 +1,53 @@
+# Data contract: FHIR R4 Claim feed. See contracts/README.md.
+contract_id: fhir-claim
+version: 1.0.0
+status: active
+source:
+  system: synthetic-claims       # placeholder; synthetic feed only
+  format: FHIR R4 Bundle (application/fhir+json)
+  record_type: Claim
+  natural_key: id
+  delivery: daily batch file drop
+  freshness_sla_hours: 24
+  completeness: all claims adjudicated or updated since previous batch
+owner:
+  producer_team: claims-integration (placeholder)
+  consumer_team: data-platform (placeholder)
+  contact: data-platform@example.invalid
+schema:
+  - {name: resourceType, type: string, required: true, phi: false, allowed: [Claim]}
+  - {name: id, type: string, required: true, phi: false, notes: bronze natural_key}
+  - {name: status, type: string, required: true, phi: false, allowed: [active]}
+  - {name: patient.reference, type: string, required: true, phi: true, format: Patient/<patient-id>}
+  - {name: billablePeriod.start, type: date, required: true, phi: true, format: YYYY-MM-DD}
+  - {name: billablePeriod.end, type: date, required: false, phi: true, format: YYYY-MM-DD}
+  - {name: "item[0].encounter[0].reference", type: string, required: false, phi: false, format: Encounter/<encounter-id>}
+  - {name: total.value, type: decimal, required: true, phi: false, notes: "allowed amount, two decimal places"}
+  - {name: total.currency, type: string, required: true, phi: false, allowed: [USD]}
+quality_rules:
+  - id: claim-patient-reference
+    rule: patient.reference resolves to Patient/<id>
+    severity: quarantine
+    quarantine_reason: missing_patient_reference
+    enforced_in: healthcare_de.gold
+  - id: claim-billable-period
+    rule: billablePeriod.start parses as a date; it sets the PMPM service month
+    severity: quarantine
+    quarantine_reason: invalid_billable_period
+    enforced_in: healthcare_de.gold
+  - id: claim-total
+    rule: total.value is numeric and not negative; money stays Decimal, never float
+    severity: quarantine
+    quarantine_reason: invalid_claim_total / negative_claim_total
+    enforced_in: healthcare_de.gold
+  - id: feed-freshness
+    rule: newest ingested_at within freshness_sla_hours of the run clock
+    severity: fail-gate
+    quarantine_reason: null
+    enforced_in: healthcare_de.quality.check_freshness
+downstream:
+  - gold fact_claim
+  - gold PMPM (total cost over member-months, not claimants)
+notes:
+  - Currency is USD only in v1; a second currency is a major-version change.
+  - Encounter reference is optional; unlinked claims still count in PMPM.

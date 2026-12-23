@@ -1,0 +1,67 @@
+# Data contract: FHIR R4 Condition (problem list) feed. See contracts/README.md.
+contract_id: fhir-condition
+version: 1.0.0
+status: active
+source:
+  system: synthetic-ehr          # placeholder; synthetic feed only
+  format: FHIR R4 Bundle (application/fhir+json)
+  record_type: Condition
+  natural_key: id
+  delivery: daily batch file drop
+  freshness_sla_hours: 24
+  completeness: full problem list per patient; latest clinical status wins
+owner:
+  producer_team: ehr-integration (placeholder)
+  consumer_team: data-platform (placeholder)
+  contact: data-platform@example.invalid
+schema:
+  - {name: resourceType, type: string, required: true, phi: false, allowed: [Condition]}
+  - {name: id, type: string, required: true, phi: false, notes: bronze natural_key}
+  - {name: "clinicalStatus.coding[0].code", type: string, required: true, phi: true, allowed: [active, recurrence, relapse, inactive, remission, resolved]}
+  - {name: "category[0].coding[0].code", type: string, required: true, phi: false, allowed: [problem-list-item]}
+  - {name: "code.coding[0].system", type: string, required: true, phi: false, allowed: ["http://hl7.org/fhir/sid/icd-10-cm"]}
+  - {name: "code.coding[0].code", type: string, required: true, phi: true, format: ICD-10-CM}
+  - {name: subject.reference, type: string, required: true, phi: true, format: Patient/<patient-id>}
+  - {name: onsetDateTime, type: date, required: true, phi: true, format: YYYY-MM-DD}
+  - {name: recordedDate, type: date, required: false, phi: true, format: YYYY-MM-DD}
+quality_rules:
+  - id: condition-patient-reference
+    rule: subject.reference resolves to Patient/<id>
+    severity: quarantine
+    quarantine_reason: missing_patient_reference
+    enforced_in: healthcare_de.conditions
+  - id: condition-clinical-status
+    rule: clinicalStatus code in the FHIR condition-clinical value set
+    severity: quarantine
+    quarantine_reason: invalid_clinical_status
+    enforced_in: healthcare_de.conditions
+  - id: condition-onset-date
+    rule: onsetDateTime parses as a date and is not after ingested_at
+    severity: quarantine
+    quarantine_reason: invalid_onset_date / onset_after_ingestion
+    enforced_in: healthcare_de.conditions
+  - id: condition-icd10-shape
+    rule: code.coding[0].code matches ICD-10-CM shape (letter, two digits, optional extension)
+    severity: quarantine
+    quarantine_reason: invalid_icd10_code
+    enforced_in: healthcare_de.conditions
+  - id: condition-grain
+    rule: one conformed row per (patient, ICD-10 code); superseded versions counted, not kept
+    severity: conform
+    quarantine_reason: null
+    enforced_in: healthcare_de.conditions
+  - id: condition-chronic-flag
+    rule: is_chronic derived from the ICD-10 prefix in silver, never trusted from the feed
+    severity: conform
+    quarantine_reason: null
+    enforced_in: healthcare_de.conditions
+  - id: feed-freshness
+    rule: newest ingested_at within freshness_sla_hours of the run clock
+    severity: fail-gate
+    quarantine_reason: null
+    enforced_in: healthcare_de.quality.check_freshness
+downstream:
+  - silver condition conformance (healthcare_de.conditions)
+  - distinct-patient prevalence per diagnosis
+notes:
+  - Onset before the patient's birth date is a producer bug; the generator never emits it and silver does not silently repair it.
