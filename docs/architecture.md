@@ -77,6 +77,7 @@ that exists only in the diagram.
 | Data quality | `src/healthcare_de/quality.py` (`build_reconciliation`) | `dbt/tests/` singular tests |
 | Orchestration | `src/healthcare_de/pipeline.py` (stage functions, `--logical-date`) | `dags/healthcare_medallion_dag.py` (Airflow) |
 | Streaming ADT | `src/healthcare_de/streaming.py` (Kafka-style micro-batch, census) | — |
+| Run results | `src/healthcare_de/results.py` (seeded run → generated README Results section, test-pinned) | — |
 | BI spec | — | `docs/powerbi.md` |
 
 ## Daily batch flow
