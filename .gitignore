@@ -9,3 +9,15 @@ dbt/dbt_packages/
 dbt/profiles.yml
 dbt/*.duckdb
 data/pipeline/
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+crash.log
+crash.*.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+.terraformrc
+terraform.rc
