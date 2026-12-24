@@ -144,6 +144,16 @@ contracts/           YAML data contract per source feed
 data/synthetic/      generated sample data (git-ignored outputs)
 ```
 
+## Contributing
+
+See `CONTRIBUTING.md` for setup, run/test commands, and the project
+invariants (synthetic data only, deterministic seeds, quarantine with
+reasons, idempotent by logical date, docs pinned to code by tests).
+
+## License
+
+MIT — see `LICENSE`.
+
 ## Roadmap
 
 - [x] Project scaffold + synthetic FHIR generator
@@ -169,7 +179,7 @@ data/synthetic/      generated sample data (git-ignored outputs)
       quality rules, owners
 - [x] README results section with real run outputs/metrics from
       synthetic data (`healthcare_de.results`, test-pinned)
-- [ ] CONTRIBUTING + LICENSE polish
+- [x] CONTRIBUTING + LICENSE polish
 
 ### Phase 3 — Production-style
 
