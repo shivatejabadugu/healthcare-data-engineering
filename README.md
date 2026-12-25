@@ -106,7 +106,14 @@ repository. All records are generated locally with deterministic seeds.
   public network access disabled with the UI/API over a Private Link
   endpoint, and a system-assigned access connector whose identity the
   IAM module will grant on storage; its subnet IDs feed the storage
-  firewall. Tests pin the security settings in plain Python.
+  firewall. `infra/modules/unity-catalog` assigns a metastore
+  (Delta Sharing internal-only, no force-destroy) to that workspace,
+  registers the access connector as the storage credential, exposes
+  the storage containers as external locations (landing read-only),
+  and creates the isolated `healthcare` catalog with bronze/silver/
+  gold/quarantine schemas matching the notebooks' widget defaults —
+  owner only, no data grants yet. Tests pin the security settings in
+  plain Python.
 - **CI** — GitHub Actions workflow (`.github/workflows/ci.yml`) runs
   the unit tests on Python 3.10/3.12 plus an end-to-end pipeline smoke
   test on every push and pull request.
@@ -202,7 +209,7 @@ MIT — see `LICENSE`.
 
 - [x] Terraform: storage module (`infra/modules/storage`)
 - [x] Terraform: Databricks workspace module (`infra/modules/databricks-workspace`)
-- [ ] Terraform: Unity Catalog metastore, catalogs, schemas
+- [x] Terraform: Unity Catalog metastore, catalogs, schemas (`infra/modules/unity-catalog`)
 - [ ] Terraform: IAM/roles
 - [ ] Delta Lake table DDL + OPTIMIZE/ZORDER/VACUUM maintenance jobs
 - [ ] Unity Catalog governance: grants

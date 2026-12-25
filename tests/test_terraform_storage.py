@@ -135,7 +135,6 @@ def test_no_credentials_or_real_identifiers_under_infra():
 def test_readme_roadmap_marks_storage_done_and_rest_open():
     assert "- [x] Terraform: storage module" in README
     for still_open in [
-        "- [ ] Terraform: Unity Catalog metastore, catalogs, schemas",
         "- [ ] Terraform: IAM/roles",
     ]:
         assert still_open in README
