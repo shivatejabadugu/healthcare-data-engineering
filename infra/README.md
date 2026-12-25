@@ -12,7 +12,7 @@ shows how the platform in `docs/architecture.md` would be provisioned.
 | Module | Status | Purpose |
 | --- | --- | --- |
 | `modules/storage` | ✅ built | ADLS Gen2 account + private medallion containers (landing/bronze/silver/gold/quarantine/checkpoints), identity-only access, firewall default-deny, landing/checkpoint lifecycle |
-| `modules/databricks-workspace` | ⏳ roadmap | Azure Databricks workspace (premium, Unity Catalog enabled) wired to the storage subnets |
+| `modules/databricks-workspace` | ✅ built | Premium Azure Databricks workspace, VNet injection + secure cluster connectivity, public access disabled (Private Link UI/API), system-assigned access connector for Unity Catalog |
 | `modules/unity-catalog` | ⏳ roadmap | Metastore, catalog, bronze/silver/gold schemas, external locations over the storage containers |
 | `modules/iam` | ⏳ roadmap | Access connector + RBAC assignments, service principals / groups for pipeline vs analyst access |
 

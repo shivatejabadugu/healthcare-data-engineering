@@ -100,7 +100,13 @@ repository. All records are generated locally with deterministic seeds.
   and lifecycle rules that expire landing/checkpoints but never Delta
   table files; outputs (`abfss://` container URLs, account ID) feed the
   Databricks workspace, Unity Catalog, and IAM modules that follow.
-  Tests pin the security settings in plain Python.
+  `infra/modules/databricks-workspace` is a premium workspace (Unity
+  Catalog requires premium) injected into its own VNet — delegated
+  host/container subnets, secure cluster connectivity (no public IPs),
+  public network access disabled with the UI/API over a Private Link
+  endpoint, and a system-assigned access connector whose identity the
+  IAM module will grant on storage; its subnet IDs feed the storage
+  firewall. Tests pin the security settings in plain Python.
 - **CI** — GitHub Actions workflow (`.github/workflows/ci.yml`) runs
   the unit tests on Python 3.10/3.12 plus an end-to-end pipeline smoke
   test on every push and pull request.
@@ -195,7 +201,7 @@ MIT — see `LICENSE`.
 ### Phase 3 — Production-style
 
 - [x] Terraform: storage module (`infra/modules/storage`)
-- [ ] Terraform: Databricks workspace module
+- [x] Terraform: Databricks workspace module (`infra/modules/databricks-workspace`)
 - [ ] Terraform: Unity Catalog metastore, catalogs, schemas
 - [ ] Terraform: IAM/roles
 - [ ] Delta Lake table DDL + OPTIMIZE/ZORDER/VACUUM maintenance jobs
