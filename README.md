@@ -112,8 +112,13 @@ repository. All records are generated locally with deterministic seeds.
   the storage containers as external locations (landing read-only),
   and creates the isolated `healthcare` catalog with bronze/silver/
   gold/quarantine schemas matching the notebooks' widget defaults —
-  owner only, no data grants yet. Tests pin the security settings in
-  plain Python.
+  owner only, no data grants yet. `infra/modules/iam` grants the
+  storage data plane, container-scoped: the access connector and the
+  pipeline identity read landing and write bronze/silver/gold/
+  quarantine/checkpoints, a separate ingestion identity writes landing
+  alone, and humans get no direct storage access (optional read-only
+  break-glass group, off by default) so Unity Catalog masking cannot
+  be bypassed. Tests pin the security settings in plain Python.
 - **CI** — GitHub Actions workflow (`.github/workflows/ci.yml`) runs
   the unit tests on Python 3.10/3.12 plus an end-to-end pipeline smoke
   test on every push and pull request.
@@ -210,7 +215,7 @@ MIT — see `LICENSE`.
 - [x] Terraform: storage module (`infra/modules/storage`)
 - [x] Terraform: Databricks workspace module (`infra/modules/databricks-workspace`)
 - [x] Terraform: Unity Catalog metastore, catalogs, schemas (`infra/modules/unity-catalog`)
-- [ ] Terraform: IAM/roles
+- [x] Terraform: IAM/roles (`infra/modules/iam`)
 - [ ] Delta Lake table DDL + OPTIMIZE/ZORDER/VACUUM maintenance jobs
 - [ ] Unity Catalog governance: grants
 - [ ] Unity Catalog governance: row filters / PHI column masking

@@ -14,7 +14,7 @@ shows how the platform in `docs/architecture.md` would be provisioned.
 | `modules/storage` | ✅ built | ADLS Gen2 account + private medallion containers (landing/bronze/silver/gold/quarantine/checkpoints), identity-only access, firewall default-deny, landing/checkpoint lifecycle |
 | `modules/databricks-workspace` | ✅ built | Premium Azure Databricks workspace, VNet injection + secure cluster connectivity, public access disabled (Private Link UI/API), system-assigned access connector for Unity Catalog |
 | `modules/unity-catalog` | ✅ built | Metastore (Delta Sharing internal-only) assigned to the workspace, storage credential over the access connector, external locations over the storage containers (landing read-only), isolated `healthcare` catalog with bronze/silver/gold/quarantine schemas, no data grants yet |
-| `modules/iam` | ⏳ roadmap | Access connector + RBAC assignments, service principals / groups for pipeline vs analyst access |
+| `modules/iam` | ✅ built | Container-scoped Azure RBAC: access connector + pipeline identity read landing / write medallion, ingestion identity writes landing alone, no direct human storage access (optional read-only break-glass, off by default) |
 
 Build order follows the README roadmap; each module lands with its own
 README, an example root under `examples/`, and tests pinning its

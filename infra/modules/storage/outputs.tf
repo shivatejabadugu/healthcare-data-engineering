@@ -25,3 +25,11 @@ output "container_urls" {
     name => "abfss://${name}@${azurerm_storage_account.lakehouse.name}.dfs.core.windows.net/"
   }
 }
+
+output "container_ids" {
+  description = "Map of container name to resource ID. The IAM module scopes RBAC assignments per container (landing read-only except ingestion), which account-scope grants cannot express."
+  value = {
+    for name in sort(keys(azurerm_storage_container.zone)) :
+    name => azurerm_storage_container.zone[name].id
+  }
+}

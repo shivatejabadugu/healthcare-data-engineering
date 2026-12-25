@@ -159,5 +159,5 @@ def test_no_credentials_or_real_identifiers_under_infra():
 
 def test_readmes_mark_unity_catalog_done_and_rest_open():
     assert "- [x] Terraform: Unity Catalog metastore, catalogs, schemas" in README
-    assert "- [ ] Terraform: IAM/roles" in README
+    assert "- [x] Terraform: IAM/roles" in README
     assert "| `modules/unity-catalog` | ✅ built |" in INFRA_README

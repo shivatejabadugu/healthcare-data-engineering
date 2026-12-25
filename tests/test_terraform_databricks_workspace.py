@@ -140,7 +140,7 @@ def test_no_credentials_or_real_identifiers_under_infra():
 def test_readmes_mark_workspace_done_and_rest_open():
     assert "- [x] Terraform: Databricks workspace module" in README
     for still_open in [
-        "- [ ] Terraform: IAM/roles",
+        "- [x] Terraform: IAM/roles",
     ]:
         assert still_open in README
     assert "| `modules/databricks-workspace` | ✅ built |" in INFRA_README
