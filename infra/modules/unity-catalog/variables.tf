@@ -97,7 +97,7 @@ variable "external_locations" {
 }
 
 variable "owner" {
-  description = "Account-level principal (group or service principal name) owning the metastore, catalog and schemas. Ownership is not access: grants for pipeline vs analyst principals are a later roadmap item, and nobody gets data access from this module alone. Placeholder group name; supply the real account group per environment."
+  description = "Account-level principal (group or service principal name) owning the metastore, catalog and schemas. Ownership is not access: pipeline vs analyst grants live in modules/unity-catalog-grants, and nobody gets data access from this module alone. Placeholder group name; supply the real account group per environment."
   type        = string
   default     = "healthcare-data-platform"
 

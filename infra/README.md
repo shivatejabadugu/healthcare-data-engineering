@@ -15,6 +15,7 @@ shows how the platform in `docs/architecture.md` would be provisioned.
 | `modules/databricks-workspace` | ✅ built | Premium Azure Databricks workspace, VNet injection + secure cluster connectivity, public access disabled (Private Link UI/API), system-assigned access connector for Unity Catalog |
 | `modules/unity-catalog` | ✅ built | Metastore (Delta Sharing internal-only) assigned to the workspace, storage credential over the access connector, external locations over the storage containers (landing read-only), isolated `healthcare` catalog with bronze/silver/gold/quarantine schemas, no data grants yet |
 | `modules/iam` | ✅ built | Container-scoped Azure RBAC: access connector + pipeline identity read landing / write medallion, ingestion identity writes landing alone, no direct human storage access (optional read-only break-glass, off by default) |
+| `modules/unity-catalog-grants` | ✅ built | Authoritative Unity Catalog grant matrix: pipeline service principal is the only writer, engineers read silver/gold/quarantine, analysts + Power BI read gold only, no direct file access except pipeline reading landing |
 
 Build order follows the README roadmap; each module lands with its own
 README, an example root under `examples/`, and tests pinning its

@@ -4,9 +4,10 @@
 # gold / quarantine schemas — the same names the notebooks in notebooks/
 # default to, so they run against this catalog unchanged.
 #
-# Grants, row filters and PHI column masking are later roadmap items.
-# This module deliberately creates the securables with an owner and no
-# data grants: nobody can read a table because this module was applied.
+# Row filters and PHI column masking are later roadmap items; grants
+# live in modules/unity-catalog-grants. This module deliberately
+# creates the securables with an owner and no data grants: nobody can
+# read a table because this module was applied.
 #
 # Synthetic data only in this project, but the catalog is shaped as if
 # it held PHI: isolated to the one workspace, Delta Sharing internal

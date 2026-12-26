@@ -6,9 +6,9 @@ wrapping the access connector's managed identity, external locations
 over the storage module's medallion containers, and the `healthcare`
 catalog with `bronze` / `silver` / `gold` / `quarantine` schemas — the
 same names `notebooks/01–03` default to, so the notebooks run against
-this catalog unchanged. Grants, row filters and PHI column masking are
-later roadmap items; this module creates the securables with an owner
-and **no data grants**. Synthetic data only, shaped as if it held PHI.
+this catalog unchanged. Row filters and PHI column masking are later
+roadmap items; grants live in `modules/unity-catalog-grants`. This
+module creates the securables with an owner and **no data grants**. Synthetic data only, shaped as if it held PHI.
 
 ## What it creates
 
@@ -25,8 +25,8 @@ and **no data grants**. Synthetic data only, shaped as if it held PHI.
 ## Security posture
 
 - **Owner, no grants** — applying this module gives nobody data access.
-  Pipeline vs analyst grants land with the governance roadmap item,
-  where they can be reviewed as a set.
+  Pipeline vs analyst grants live in `modules/unity-catalog-grants`,
+  where they are reviewed as a set.
 - **Isolated catalog** — other workspaces sharing the metastore cannot
   even see the `healthcare` catalog; the explicit workspace binding is
   the only door.

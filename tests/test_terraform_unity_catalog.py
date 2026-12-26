@@ -4,7 +4,7 @@ Terraform is not assumed to be installed, so these tests check the HCL
 invariants in plain Python: metastore with internal-only Delta Sharing,
 catalog isolated to the one workspace, storage credential wrapping the
 access connector identity (no keys), landing read-only, no data grants
-yet (that is a later roadmap item), schema names matching the
+(grants live in modules/unity-catalog-grants), schema names matching the
 notebooks' widget defaults, and placeholders only under infra/.
 """
 
@@ -98,11 +98,11 @@ def test_schemas_match_notebook_widget_defaults():
 
 
 def test_no_data_grants_yet():
-    # Grants are the next governance roadmap item; this module creates
+    # Grants live in modules/unity-catalog-grants; this module creates
     # securables with an owner only, so applying it grants no access.
     assert "databricks_grants" not in MAIN
     assert "databricks_grant" not in MAIN
-    assert "- [ ] Unity Catalog governance: grants" in README
+    assert "- [x] Unity Catalog governance: grants" in README
 
 
 def test_variable_validations_guard_identifiers_and_urls():

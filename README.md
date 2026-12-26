@@ -133,6 +133,18 @@ repository. All records are generated locally with deterministic seeds.
   `sql/delta/04_maintenance.sql` carries the same plan for ad-hoc SQL.
   Tests pin DDL columns to the notebook column constants and the SQL
   plan to the notebook's generated statements.
+- **Unity Catalog grants** — `infra/modules/unity-catalog-grants`
+  applies the reviewed grant matrix on the catalog the unity-catalog
+  module created grant-free, minimum-necessary as if it held PHI: the
+  pipeline service principal is the only writer (bronze/silver/gold/
+  quarantine, plus `READ_FILES` on the read-only landing external
+  location), data engineers read silver/gold/quarantine (never raw
+  bronze), analysts and the Power BI service principal read gold marts
+  only, and nobody gets `ALL_PRIVILEGES`, `MANAGE`, or direct file
+  access to the medallion containers — file access would bypass table
+  grants and the coming PHI masking. `databricks_grants` is
+  authoritative, so out-of-band UI grants are removed on apply and
+  access changes go through code review; tests pin the exact matrix.
 - **CI** — GitHub Actions workflow (`.github/workflows/ci.yml`) runs
   the unit tests on Python 3.10/3.12 plus an end-to-end pipeline smoke
   test on every push and pull request.
@@ -232,7 +244,7 @@ MIT — see `LICENSE`.
 - [x] Terraform: Unity Catalog metastore, catalogs, schemas (`infra/modules/unity-catalog`)
 - [x] Terraform: IAM/roles (`infra/modules/iam`)
 - [x] Delta Lake table DDL + OPTIMIZE/ZORDER/VACUUM maintenance jobs
-- [ ] Unity Catalog governance: grants
+- [x] Unity Catalog governance: grants
 - [ ] Unity Catalog governance: row filters / PHI column masking
 - [ ] Lineage documentation
 - [ ] Monitoring/alerting: pipeline SLA checks
