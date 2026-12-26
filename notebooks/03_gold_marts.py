@@ -290,7 +290,10 @@ def build_patient_360(dim_patient_df, encounters_df, claims_df):
         .alias("distinct_conditions"),
         "last_encounter_date",
         F.coalesce(F.col("claim_count"), F.lit(0)).alias("claim_count"),
+        # sum(decimal(18,2)) widens to decimal(28,2); cast back so the
+        # MERGE insert matches the DECIMAL(18,2) DDL in sql/delta.
         F.coalesce(F.col("total_claim_cost"), F.lit(0).cast("decimal(18,2)"))
+        .cast("decimal(18,2)")
         .alias("total_claim_cost"),
         F.when(
             F.coalesce(F.col("claim_count"), F.lit(0)) > 0,
@@ -316,9 +319,13 @@ def build_pmpm(claims_df, member_count: int):
         .select(
             "service_month",
             "claim_count",
-            "total_cost",
-            F.lit(member_count).alias("member_months"),
-            F.round(F.col("total_cost") / F.lit(member_count), 2).alias("pmpm"),
+            # Cast aggregates to the sql/delta DDL types (DECIMAL(18,2)
+            # money, BIGINT denominator) so MERGE inserts match exactly.
+            F.col("total_cost").cast("decimal(18,2)").alias("total_cost"),
+            F.lit(member_count).cast("bigint").alias("member_months"),
+            F.round(F.col("total_cost") / F.lit(member_count), 2)
+            .cast("decimal(18,2)")
+            .alias("pmpm"),
         )
     )
 

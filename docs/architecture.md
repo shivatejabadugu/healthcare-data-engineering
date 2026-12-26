@@ -269,10 +269,12 @@ where each artifact lands, not infrastructure that exists.
 ## What is not built yet
 
 Tracked in the README roadmap, not hidden: CI workflow push (pending
-GitHub App `workflows` permission), data contracts per source, and
-the Phase 3 production layer — Terraform (storage, Databricks
-workspace, Unity Catalog, IAM), Delta maintenance jobs
-(OPTIMIZE/ZORDER/VACUUM), Unity Catalog grants and PHI masking,
-monitoring/alerting, additional FHIR resources (Procedure,
+GitHub App `workflows` permission) and the rest of the Phase 3
+production layer. Built so far: Terraform (storage, Databricks
+workspace, Unity Catalog, IAM) and Delta table DDL with
+OPTIMIZE/ZORDER/VACUUM maintenance (`sql/delta/`,
+`notebooks/04_delta_maintenance.py`). Not built yet: Unity Catalog
+grants and PHI masking, lineage documentation, monitoring/alerting,
+additional FHIR resources (Encounter expansion, Procedure,
 DiagnosticReport, Coverage, Practitioner), CDC-style incremental
-loads, and backfill/replay tooling.
+loads, backfill/replay tooling, and performance-tuning notes.

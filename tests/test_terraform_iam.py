@@ -147,5 +147,5 @@ def test_placeholders_only_no_real_identifiers():
 def test_readmes_record_iam_built():
     assert "- [x] Terraform: IAM/roles" in README
     assert "`modules/iam` | ✅ built" in INFRA_README
-    # Next roadmap item is still open; do not claim it early.
-    assert "- [ ] Delta Lake table DDL" in README
+    # The next roadmap item (Delta DDL + maintenance) has since landed.
+    assert "- [x] Delta Lake table DDL" in README

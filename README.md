@@ -119,6 +119,20 @@ repository. All records are generated locally with deterministic seeds.
   alone, and humans get no direct storage access (optional read-only
   break-glass group, off by default) so Unity Catalog masking cannot
   be bypassed. Tests pin the security settings in plain Python.
+- **Delta DDL + maintenance** — `sql/delta/` declares the seven
+  medallion Delta tables the notebooks write (bronze partitioned by
+  `(ingested_date, record_type)` exactly as the bronze notebook writes,
+  silver/gold unpartitioned keyed tables, `DECIMAL(18,2)` money, CHECK
+  constraints mirroring the conformance rules, 30-day log/deleted-file
+  retention, auto-compaction), all `CREATE TABLE IF NOT EXISTS` so
+  table shape is reviewed before the first write instead of inferred
+  from it. `notebooks/04_delta_maintenance.py` is the weekly
+  maintenance job — `OPTIMIZE ... ZORDER` on each table's lookup/MERGE
+  key, `ANALYZE`, then `VACUUM RETAIN 720 HOURS` matching the DDL
+  retention (never inside it), dry-run by default;
+  `sql/delta/04_maintenance.sql` carries the same plan for ad-hoc SQL.
+  Tests pin DDL columns to the notebook column constants and the SQL
+  plan to the notebook's generated statements.
 - **CI** — GitHub Actions workflow (`.github/workflows/ci.yml`) runs
   the unit tests on Python 3.10/3.12 plus an end-to-end pipeline smoke
   test on every push and pull request.
@@ -170,6 +184,7 @@ tests/               unit tests (pytest)
 docs/                architecture and data-model notes
 contracts/           YAML data contract per source feed
 infra/               Terraform modules + examples (placeholders only)
+sql/delta/           Delta table DDL + maintenance statements
 data/synthetic/      generated sample data (git-ignored outputs)
 ```
 
@@ -216,7 +231,7 @@ MIT — see `LICENSE`.
 - [x] Terraform: Databricks workspace module (`infra/modules/databricks-workspace`)
 - [x] Terraform: Unity Catalog metastore, catalogs, schemas (`infra/modules/unity-catalog`)
 - [x] Terraform: IAM/roles (`infra/modules/iam`)
-- [ ] Delta Lake table DDL + OPTIMIZE/ZORDER/VACUUM maintenance jobs
+- [x] Delta Lake table DDL + OPTIMIZE/ZORDER/VACUUM maintenance jobs
 - [ ] Unity Catalog governance: grants
 - [ ] Unity Catalog governance: row filters / PHI column masking
 - [ ] Lineage documentation
