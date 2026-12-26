@@ -34,7 +34,7 @@ matrix follows minimum-necessary access.
   reading the read-only `landing` external location. No
   `READ_FILES`/`WRITE_FILES` on the medallion containers for anyone:
   direct file access would bypass table grants and the row filters /
-  PHI column masking that land next on the roadmap. The storage
+  PHI column masking in `sql/governance/`. The storage
   credential gets no grants either, so creating external
   locations/tables stays with the catalog owner.
 - **Nothing broad** — no `ALL_PRIVILEGES`, no `MANAGE`, no grants to

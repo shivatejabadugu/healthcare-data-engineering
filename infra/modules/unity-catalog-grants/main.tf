@@ -22,7 +22,7 @@
 # `account users`, and no human principal gets direct file access
 # (READ_FILES/WRITE_FILES on external locations): file access would
 # bypass table grants and the row filters / PHI column masking that
-# land next on the roadmap. The one file grant is the pipeline reading
+# in sql/governance/. The one file grant is the pipeline reading
 # the landing external location, which is registered read-only.
 #
 # databricks_grants is authoritative for each securable it manages:
@@ -164,7 +164,7 @@ resource "databricks_grants" "quarantine" {
 # No READ_FILES/WRITE_FILES on bronze/silver/gold/quarantine/
 # checkpoints for anyone: the medallion tables are managed tables
 # reached through table grants, and direct file access would bypass
-# those grants plus the coming row filters and PHI masking. The
+# those grants plus the row filters and PHI masking in sql/governance/. The
 # storage credential itself gets no grants either — creating external
 # locations/tables stays with the catalog owner.
 

@@ -156,7 +156,7 @@ def test_example_uses_placeholders_only():
 
 def test_docs_and_roadmap_reflect_grants():
     assert "- [x] Unity Catalog governance: grants" in README
-    assert "- [ ] Unity Catalog governance: row filters / PHI column masking" in README
+    assert "- [x] Unity Catalog governance: row filters / PHI column masking" in README
     assert "modules/unity-catalog-grants" in INFRA_README
     assert "Authoritative grants" in MODULE_README
     assert "gold only" in MODULE_README

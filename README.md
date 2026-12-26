@@ -142,9 +142,22 @@ repository. All records are generated locally with deterministic seeds.
   bronze), analysts and the Power BI service principal read gold marts
   only, and nobody gets `ALL_PRIVILEGES`, `MANAGE`, or direct file
   access to the medallion containers — file access would bypass table
-  grants and the coming PHI masking. `databricks_grants` is
+  grants and PHI masking. `databricks_grants` is
   authoritative, so out-of-band UI grants are removed on apply and
   access changes go through code review; tests pin the exact matrix.
+- **PHI masks + row filters** — `sql/governance/` layers fine-grained
+  control on the grant matrix: only the `healthcare-phi-unmasked`
+  break-glass group (pipeline service principal + time-boxed humans)
+  sees raw PHI. Everyone else gets names redacted, patient ids as
+  deterministic `pat-…` pseudonyms (joins still work), birth dates
+  year-only and service dates month-only on `silver.dim_patient`,
+  quarantine, `gold.patient_360`, and `gold.readmissions`; row
+  filters limit non-privileged readers to current SCD2 versions and
+  90 days of quarantine. Gold marts carry no row filter (full-
+  population PMPM/readmission aggregates must not lose rows) and
+  bronze relies on the grant boundary (no human `SELECT`, no file
+  access). Tests pin every attachment to a real DDL column/type and
+  the silver/gold function copies to each other.
 - **CI** — GitHub Actions workflow (`.github/workflows/ci.yml`) runs
   the unit tests on Python 3.10/3.12 plus an end-to-end pipeline smoke
   test on every push and pull request.
@@ -197,6 +210,7 @@ docs/                architecture and data-model notes
 contracts/           YAML data contract per source feed
 infra/               Terraform modules + examples (placeholders only)
 sql/delta/           Delta table DDL + maintenance statements
+sql/governance/      Unity Catalog PHI masks + row filters
 data/synthetic/      generated sample data (git-ignored outputs)
 ```
 
@@ -245,7 +259,7 @@ MIT — see `LICENSE`.
 - [x] Terraform: IAM/roles (`infra/modules/iam`)
 - [x] Delta Lake table DDL + OPTIMIZE/ZORDER/VACUUM maintenance jobs
 - [x] Unity Catalog governance: grants
-- [ ] Unity Catalog governance: row filters / PHI column masking
+- [x] Unity Catalog governance: row filters / PHI column masking
 - [ ] Lineage documentation
 - [ ] Monitoring/alerting: pipeline SLA checks
 - [ ] Monitoring/alerting: freshness + volume anomaly checks, alert payloads
