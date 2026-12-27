@@ -312,5 +312,6 @@ def test_defaults_pinned_to_dag_and_docs():
         sla = DEFAULT_STAGE_SLAS[stage]
         assert f"{sla.deadline_hours:g} h" in doc
         assert f"{sla.max_duration_minutes:g} min" in doc
-    # The next roadmap item stays explicitly not-built here.
+    # Feed-health/alert layer is built and documented alongside.
     assert "freshness" in doc and "alert payload" in doc
+    assert "- [x] Monitoring/alerting: freshness" in readme

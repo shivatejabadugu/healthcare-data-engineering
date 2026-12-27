@@ -44,15 +44,25 @@ stage.
 The evaluation clock (``as_of``) is always a parameter, never
 ``now()``, so a report is reproducible for a given input.  Run
 metadata carries no patient data: stage names, timestamps, statuses,
-and attempt numbers only.  Freshness/volume anomaly checks and
-alert payloads are the next roadmap item; this module deliberately
-stops at the SLA verdict they will alert on.  Synthetic data only.
+and attempt numbers only.
+
+The same module judges the landed data itself
+(``evaluate_feed_health``): per-feed freshness against the contract
+SLAs (24 h daily batch, 1 h HL7 ADT lateness) and volume anomaly
+against the median of prior logical dates, so a feed that ran on
+time but landed empty or double-counted still fails loudly.
+``build_alert_payload`` turns any non-pass checks from either
+report into one vendor-neutral, deduplicated alert payload (no
+endpoints or credentials; routing is the caller's job).
+Synthetic data only.
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+import statistics
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
@@ -603,6 +613,444 @@ def evaluate_pipeline_sla(
     return report
 
 
+# --- Feed freshness + volume anomaly checks -------------------------
+#
+# Freshness SLAs mirror contracts/: daily FHIR batch feeds land
+# within 24 h, the streaming HL7 ADT feed within 1 h lateness.
+EXPECTED_FEEDS = (
+    "Patient", "Encounter", "Claim", "Condition", "Observation",
+    "MedicationRequest", "HL7 ADT",
+)
+DEFAULT_FEED_FRESHNESS_SLA_HOURS: dict[str, float] = {
+    feed: (1.0 if feed == "HL7 ADT" else 24.0) for feed in EXPECTED_FEEDS
+}
+
+
+@dataclass(frozen=True)
+class FeedHealthConfig:
+    """Thresholds for freshness and volume-anomaly evaluation."""
+
+    freshness_sla_hours: Mapping[str, float] = field(
+        default_factory=lambda: dict(DEFAULT_FEED_FRESHNESS_SLA_HOURS)
+    )
+    warning_fraction: float = 0.8
+    # Volume: current / median(prior dates). Outside warn band warns,
+    # outside fail band fails. Median (not mean) so one past spike or
+    # outage does not move the baseline it is judged against.
+    volume_warn_ratio: tuple[float, float] = (0.7, 1.3)
+    volume_fail_ratio: tuple[float, float] = (0.4, 1.6)
+    min_history_days: int = 3
+    # Latest-record timestamps slightly ahead of as_of are clock skew;
+    # beyond this they are bad metadata, not fresh data.
+    max_future_skew_minutes: float = 5.0
+
+    def __post_init__(self) -> None:
+        if not self.freshness_sla_hours:
+            raise ValueError("freshness_sla_hours must not be empty")
+        unknown = sorted(set(self.freshness_sla_hours) - set(EXPECTED_FEEDS))
+        if unknown:
+            raise ValueError(f"unknown feed(s) in config: {unknown}")
+        if any(v <= 0 for v in self.freshness_sla_hours.values()):
+            raise ValueError("freshness SLA hours must be positive")
+        if not 0 < self.warning_fraction < 1:
+            raise ValueError("warning_fraction must be between 0 and 1")
+        warn_lo, warn_hi = self.volume_warn_ratio
+        fail_lo, fail_hi = self.volume_fail_ratio
+        if not 0 < fail_lo < warn_lo < 1 < warn_hi < fail_hi:
+            raise ValueError(
+                "volume ratios must satisfy 0 < fail_lo < warn_lo < 1 "
+                "< warn_hi < fail_hi"
+            )
+        if self.min_history_days < 1:
+            raise ValueError("min_history_days must be at least 1")
+        if self.max_future_skew_minutes < 0:
+            raise ValueError("max_future_skew_minutes must not be negative")
+
+    @property
+    def feeds(self) -> tuple[str, ...]:
+        return tuple(f for f in EXPECTED_FEEDS if f in self.freshness_sla_hours)
+
+
+@dataclass(frozen=True)
+class FeedObservation:
+    """One feed's landed volume + newest record for one logical date."""
+
+    feed: str
+    logical_date: str
+    row_count: int
+    latest_record_at: datetime | None = None
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.feed, str) or not self.feed.strip():
+            raise ValueError("feed must be a non-empty string")
+        date.fromisoformat(self.logical_date)
+        if (
+            not isinstance(self.row_count, int)
+            or isinstance(self.row_count, bool)
+            or self.row_count < 0
+        ):
+            raise ValueError("row_count must be a non-negative integer")
+        if self.latest_record_at is not None:
+            object.__setattr__(
+                self, "latest_record_at",
+                _parse_timestamp(self.latest_record_at, "latest_record_at"),
+            )
+        if self.row_count > 0 and self.latest_record_at is None:
+            raise ValueError(
+                f"{self.feed} has rows but no latest_record_at: "
+                "freshness would be unjudgeable"
+            )
+
+    @classmethod
+    def from_dict(cls, row: Mapping[str, object]) -> "FeedObservation":
+        missing = [k for k in ("feed", "logical_date", "row_count")
+                   if k not in row]
+        if missing:
+            raise ValueError(f"feed observation is missing field(s): {missing}")
+        return cls(
+            feed=row["feed"],  # type: ignore[arg-type]
+            logical_date=row["logical_date"],  # type: ignore[arg-type]
+            row_count=row["row_count"],  # type: ignore[arg-type]
+            latest_record_at=row.get("latest_record_at"),  # type: ignore[arg-type]
+        )
+
+
+@dataclass
+class FeedHealthReport:
+    """Freshness + volume verdict for one logical date's feeds."""
+
+    logical_date: str
+    as_of: datetime
+    checks: list[Check] = field(default_factory=list)
+    feeds: dict = field(default_factory=dict)
+
+    @property
+    def passed(self) -> bool:
+        return all(check.status != FAIL for check in self.checks)
+
+    @property
+    def failures(self) -> list[Check]:
+        return [c for c in self.checks if c.status == FAIL]
+
+    @property
+    def warnings(self) -> list[Check]:
+        return [c for c in self.checks if c.status == WARN]
+
+    def to_dict(self) -> dict:
+        return {
+            "logical_date": self.logical_date,
+            "as_of": self.as_of.isoformat(),
+            "passed": self.passed,
+            "feeds": {f: self.feeds[f] for f in sorted(self.feeds)},
+            "checks": [check.to_dict() for check in self.checks],
+        }
+
+    def to_json(self) -> str:
+        return json.dumps(self.to_dict(), indent=2, sort_keys=True) + "\n"
+
+    def to_markdown(self) -> str:
+        verdict = "PASS" if self.passed else "FAIL"
+        lines = [
+            "# Feed health report", "",
+            f"Logical date **{self.logical_date}**, evaluated as of "
+            f"{self.as_of.isoformat()}.", "",
+            f"**Overall: {verdict}** ({len(self.failures)} failed, "
+            f"{len(self.warnings)} warnings, {len(self.checks)} checks)",
+            "", "## Feeds", "",
+            "| Feed | Rows | Baseline median | Ratio | Age (h) | SLA (h) |",
+            "|---|---:|---:|---:|---:|---:|",
+        ]
+        for feed in EXPECTED_FEEDS:
+            s = self.feeds.get(feed)
+            if s is None:
+                lines.append(f"| {feed} | missing | | | | |")
+                continue
+            fmt = lambda v: "" if v is None else f"{v:g}"  # noqa: E731
+            lines.append(
+                f"| {feed} | {s['row_count']} | {fmt(s['baseline_median'])} "
+                f"| {fmt(s['volume_ratio'])} | {fmt(s['age_hours'])} "
+                f"| {s['freshness_sla_hours']:g} |"
+            )
+        lines += ["", "## Checks", "", "| Check | Status | Detail |",
+                  "|---|---|---|"]
+        lines += [
+            f"| {c.name} | {c.status.upper()} | {c.detail} |"
+            for c in self.checks
+        ]
+        return "\n".join(lines) + "\n"
+
+    def write(self, directory: str | Path) -> tuple[Path, Path]:
+        target = Path(directory)
+        target.mkdir(parents=True, exist_ok=True)
+        json_path = target / "feed_health.json"
+        md_path = target / "feed_health.md"
+        json_path.write_text(self.to_json(), encoding="utf-8")
+        md_path.write_text(self.to_markdown(), encoding="utf-8")
+        return json_path, md_path
+
+
+def _feed_check_name(feed: str, kind: str) -> str:
+    slug = feed.lower().replace(" ", "_")
+    return f"{slug}_{kind}"
+
+
+def evaluate_feed_health(
+    observations: list[FeedObservation],
+    *,
+    logical_date: str,
+    as_of: datetime,
+    config: FeedHealthConfig | None = None,
+) -> FeedHealthReport:
+    """Judge one logical date's feeds; earlier dates form the baseline.
+
+    Observations after ``logical_date`` or for unknown feeds, and
+    duplicate (feed, logical_date) rows, fail loudly instead of
+    being dropped or double-counted into the baseline.
+    """
+    config = config or FeedHealthConfig()
+    date.fromisoformat(logical_date)
+    as_of = _parse_timestamp(as_of, "as_of")
+    report = FeedHealthReport(logical_date=logical_date, as_of=as_of)
+
+    problems: list[str] = []
+    seen: set[tuple[str, str]] = set()
+    current: dict[str, FeedObservation] = {}
+    history: dict[str, list[int]] = {f: [] for f in config.feeds}
+    for obs in observations:
+        key = (obs.feed, obs.logical_date)
+        if obs.feed not in config.freshness_sla_hours:
+            problems.append(f"unknown feed {obs.feed!r}")
+        elif obs.logical_date > logical_date:
+            problems.append(
+                f"{obs.feed} observation for future logical date "
+                f"{obs.logical_date}"
+            )
+        elif key in seen:
+            problems.append(f"duplicate {obs.feed} for {obs.logical_date}")
+        elif obs.logical_date == logical_date:
+            current[obs.feed] = obs
+        else:
+            history[obs.feed].append(obs.row_count)
+        seen.add(key)
+    if problems:
+        report.checks.append(Check(
+            name="feed_records", status=FAIL,
+            detail="; ".join(problems[:5]),
+            metrics={"problems": len(problems)},
+        ))
+
+    missing = [f for f in config.feeds if f not in current]
+    report.checks.append(Check(
+        name="feed_completeness",
+        status=FAIL if missing else PASS,
+        detail=(
+            f"feed(s) not landed: {', '.join(missing)}" if missing
+            else f"all {len(config.feeds)} feeds landed"
+        ),
+        metrics={"missing": missing},
+    ))
+
+    for feed in config.feeds:
+        sla_hours = config.freshness_sla_hours[feed]
+        obs = current.get(feed)
+        if obs is None:
+            for kind in ("freshness", "volume"):
+                report.checks.append(Check(
+                    name=_feed_check_name(feed, kind), status=FAIL,
+                    detail=f"{feed} did not land for {logical_date}",
+                    metrics={"freshness_sla_hours": sla_hours},
+                ))
+            continue
+
+        # Freshness: age of the newest landed record at as_of.
+        age_hours = None
+        if obs.latest_record_at is None:  # zero rows landed
+            fresh_status, fresh_detail = FAIL, (
+                f"{feed} landed 0 rows; nothing to be fresh"
+            )
+        else:
+            age_hours = round(
+                (as_of - obs.latest_record_at).total_seconds() / 3600, 3
+            )
+            if age_hours < -config.max_future_skew_minutes / 60:
+                fresh_status, fresh_detail = FAIL, (
+                    f"{feed} latest record {obs.latest_record_at.isoformat()} "
+                    f"is {-age_hours:g} h after as_of: bad metadata, "
+                    "not fresh data"
+                )
+            elif age_hours > sla_hours:
+                fresh_status, fresh_detail = FAIL, (
+                    f"{feed} newest record is {age_hours:g} h old at as_of "
+                    f"(SLA {sla_hours:g} h)"
+                )
+            elif age_hours > sla_hours * config.warning_fraction:
+                fresh_status, fresh_detail = WARN, (
+                    f"{feed} newest record is {age_hours:g} h old, inside "
+                    f"the last {round((1 - config.warning_fraction) * 100):g}% "
+                    f"of its {sla_hours:g} h SLA"
+                )
+            else:
+                fresh_status, fresh_detail = PASS, (
+                    f"{feed} newest record is {max(age_hours, 0):g} h old "
+                    f"(SLA {sla_hours:g} h)"
+                )
+        report.checks.append(Check(
+            name=_feed_check_name(feed, "freshness"),
+            status=fresh_status, detail=fresh_detail,
+            metrics={"age_hours": age_hours, "freshness_sla_hours": sla_hours},
+        ))
+
+        # Volume: ratio to the median of prior logical dates.
+        baseline = history[feed]
+        median = statistics.median(baseline) if baseline else None
+        ratio = (
+            round(obs.row_count / median, 3)
+            if median else None
+        )
+        warn_lo, warn_hi = config.volume_warn_ratio
+        fail_lo, fail_hi = config.volume_fail_ratio
+        if obs.row_count == 0:
+            vol_status, vol_detail = FAIL, f"{feed} landed 0 rows"
+        elif len(baseline) < config.min_history_days or not median:
+            vol_status, vol_detail = WARN, (
+                f"{feed} volume not judged: {len(baseline)} prior day(s), "
+                f"need {config.min_history_days} with a non-zero median"
+            )
+        elif ratio < fail_lo or ratio > fail_hi:
+            vol_status, vol_detail = FAIL, (
+                f"{feed} landed {obs.row_count} rows, {ratio:g}x the "
+                f"{median:g}-row median of {len(baseline)} prior day(s) "
+                f"(fail outside {fail_lo:g}-{fail_hi:g}x): empty-feed or "
+                "double-load territory"
+            )
+        elif ratio < warn_lo or ratio > warn_hi:
+            vol_status, vol_detail = WARN, (
+                f"{feed} landed {obs.row_count} rows, {ratio:g}x the "
+                f"{median:g}-row median of {len(baseline)} prior day(s) "
+                f"(warn outside {warn_lo:g}-{warn_hi:g}x)"
+            )
+        else:
+            vol_status, vol_detail = PASS, (
+                f"{feed} landed {obs.row_count} rows, {ratio:g}x the "
+                f"{median:g}-row median of {len(baseline)} prior day(s)"
+            )
+        report.checks.append(Check(
+            name=_feed_check_name(feed, "volume"),
+            status=vol_status, detail=vol_detail,
+            metrics={
+                "row_count": obs.row_count,
+                "baseline_median": median,
+                "baseline_days": len(baseline),
+                "volume_ratio": ratio,
+            },
+        ))
+        report.feeds[feed] = {
+            "row_count": obs.row_count,
+            "latest_record_at": (
+                obs.latest_record_at.isoformat()
+                if obs.latest_record_at else None
+            ),
+            "age_hours": age_hours,
+            "freshness_sla_hours": sla_hours,
+            "baseline_median": median,
+            "baseline_days": len(baseline),
+            "volume_ratio": ratio,
+        }
+    return report
+
+
+def load_feed_observations(path: str | Path) -> list[FeedObservation]:
+    """Load feed observations: a list, or ``{"observations": [...]}``."""
+    payload = json.loads(Path(path).read_text(encoding="utf-8"))
+    rows = payload.get("observations") if isinstance(payload, dict) else payload
+    if not isinstance(rows, list):
+        raise ValueError(
+            "input must be a JSON list or an object with 'observations'"
+        )
+    return [FeedObservation.from_dict(row) for row in rows]
+
+
+# --- Alert payloads ---------------------------------------------------
+#
+# One vendor-neutral payload per evaluation, aggregating every
+# non-pass check. Severity maps fail -> critical (page), warn ->
+# warning (ticket). The dedupe key is a deterministic hash of the
+# logical date + alerting check names/statuses, so a re-evaluation
+# of the same breach deduplicates in whatever system receives it,
+# while a new breach (different checks) alerts afresh. No routing
+# endpoints or credentials live here; delivery is the caller's job.
+
+ALERT_SCHEMA_VERSION = 1
+
+
+def build_alert_payload(
+    checks: list[Check],
+    *,
+    logical_date: str,
+    as_of: datetime,
+    source: str = "healthcare-data-engineering",
+) -> dict | None:
+    """Alert payload for non-pass checks, or ``None`` when all pass."""
+    date.fromisoformat(logical_date)
+    as_of = _parse_timestamp(as_of, "as_of")
+    alerting = [c for c in checks if c.status != PASS]
+    if not alerting:
+        return None
+    failures = [c for c in alerting if c.status == FAIL]
+    severity = "critical" if failures else "warning"
+    fingerprint = "|".join(
+        [logical_date] + sorted(f"{c.name}:{c.status}" for c in alerting)
+    )
+    dedupe_key = hashlib.sha256(fingerprint.encode("utf-8")).hexdigest()[:16]
+    return {
+        "schema_version": ALERT_SCHEMA_VERSION,
+        "source": source,
+        "severity": severity,
+        "dedupe_key": dedupe_key,
+        "logical_date": logical_date,
+        "generated_at": as_of.isoformat(),
+        "title": (
+            f"[{severity}] healthcare pipeline {logical_date}: "
+            f"{len(failures)} failed, "
+            f"{len(alerting) - len(failures)} warning check(s)"
+        ),
+        "summary": "; ".join(
+            f"{c.name} {c.status}" for c in alerting[:5]
+        ) + ("; ..." if len(alerting) > 5 else ""),
+        "alerts": [
+            {
+                "check": c.name,
+                "status": c.status,
+                "severity": "critical" if c.status == FAIL else "warning",
+                "detail": c.detail,
+                "metrics": c.to_dict()["metrics"],
+            }
+            for c in alerting
+        ],
+    }
+
+
+def alert_payload_for_reports(
+    *reports: PipelineSLAReport | FeedHealthReport,
+    source: str = "healthcare-data-engineering",
+) -> dict | None:
+    """Combine SLA + feed-health reports into a single alert payload."""
+    if not reports:
+        raise ValueError("at least one report is required")
+    logical_dates = {r.logical_date for r in reports}
+    if len(logical_dates) != 1:
+        raise ValueError(
+            f"reports cover different logical dates: {sorted(logical_dates)}"
+        )
+    checks = [check for report in reports for check in report.checks]
+    return build_alert_payload(
+        checks,
+        logical_date=reports[0].logical_date,
+        as_of=max(r.as_of for r in reports),
+        source=source,
+    )
+
+
 def load_runs(path: str | Path) -> list[StageRun]:
     """Load stage runs from JSON: a list, or ``{"runs": [...]}``."""
     payload = json.loads(Path(path).read_text(encoding="utf-8"))
@@ -628,19 +1076,48 @@ def main(argv: list[str] | None = None) -> int:
         help="evaluation clock, ISO-8601 with timezone (never now())",
     )
     parser.add_argument(
+        "--feed-input",
+        help="optional JSON file of feed observations (list, or object "
+             "with 'observations'; prior dates form the volume baseline)",
+    )
+    parser.add_argument(
         "--output-dir",
-        help="also write pipeline_sla.json/.md into this directory",
+        help="also write pipeline_sla.json/.md (plus feed_health.json/.md "
+             "and alert.json when --feed-input is given) into this directory",
     )
     args = parser.parse_args(argv)
+    as_of = _parse_timestamp(args.as_of, "as_of")
     report = evaluate_pipeline_sla(
         load_runs(args.input),
         logical_date=args.logical_date,
-        as_of=_parse_timestamp(args.as_of, "as_of"),
+        as_of=as_of,
     )
+    if not args.feed_input:
+        if args.output_dir:
+            report.write(args.output_dir)
+        print(report.to_json(), end="")
+        return 0 if report.passed else 1
+
+    feed_report = evaluate_feed_health(
+        load_feed_observations(args.feed_input),
+        logical_date=args.logical_date,
+        as_of=as_of,
+    )
+    alert = alert_payload_for_reports(report, feed_report)
     if args.output_dir:
         report.write(args.output_dir)
-    print(report.to_json(), end="")
-    return 0 if report.passed else 1
+        feed_report.write(args.output_dir)
+        alert_path = Path(args.output_dir) / "alert.json"
+        alert_path.write_text(
+            json.dumps(alert, indent=2, sort_keys=True) + "\n",
+            encoding="utf-8",
+        )
+    print(json.dumps({
+        "pipeline_sla": report.to_dict(),
+        "feed_health": feed_report.to_dict(),
+        "alert": alert,
+    }, indent=2, sort_keys=True))
+    return 0 if report.passed and feed_report.passed else 1
 
 
 if __name__ == "__main__":

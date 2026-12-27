@@ -77,7 +77,7 @@ that exists only in the diagram.
 | Data quality | `src/healthcare_de/quality.py` (`build_reconciliation`) | `dbt/tests/` singular tests |
 | Orchestration | `src/healthcare_de/pipeline.py` (stage functions, `--logical-date`) | `dags/healthcare_medallion_dag.py` (Airflow) |
 | Streaming ADT | `src/healthcare_de/streaming.py` (Kafka-style micro-batch, census) | — |
-| Pipeline SLA monitoring | `src/healthcare_de/monitoring.py` (`evaluate_pipeline_sla`, stage deadlines/durations/order/retries) | — |
+| Pipeline SLA + feed-health monitoring | `src/healthcare_de/monitoring.py` (`evaluate_pipeline_sla`, `evaluate_feed_health` freshness/volume anomaly, `build_alert_payload`) | — |
 | Run results | `src/healthcare_de/results.py` (seeded run → generated README Results section, test-pinned) | — |
 | BI spec | — | `docs/powerbi.md` |
 
@@ -277,8 +277,8 @@ with OPTIMIZE/ZORDER/VACUUM maintenance (`sql/delta/`,
 `notebooks/04_delta_maintenance.py`), and Unity Catalog PHI column
 masking + row filters (`sql/governance/`), lineage documentation
 (`docs/lineage.md`), and pipeline SLA monitoring
-(`healthcare_de.monitoring`, `docs/monitoring.md`). Not built yet:
-freshness/volume anomaly checks and alert payloads,
+(`healthcare_de.monitoring`, `docs/monitoring.md`, including
+freshness/volume anomaly checks and alert payloads). Not built yet:
 additional FHIR resources (Encounter expansion, Procedure,
 DiagnosticReport, Coverage, Practitioner), CDC-style incremental
 loads, backfill/replay tooling, and performance-tuning notes.

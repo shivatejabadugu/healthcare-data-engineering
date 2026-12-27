@@ -1,4 +1,4 @@
-# Monitoring: pipeline SLA checks
+# Monitoring: pipeline SLA, feed health, and alerts
 
 The quality gate (`healthcare_de.quality`) proves the data is right.
 This layer proves the pipeline itself behaved: every stage ran, in
@@ -79,11 +79,52 @@ In Airflow, the same evaluation runs over the four tasks' try
 records for the run's logical date; locally and in tests it runs
 over plain JSON with no Airflow installed.
 
-## Not built yet
+## Feed health: freshness + volume anomaly
 
-Freshness and volume anomaly checks over the landed data, and the
-alert payloads that would page on a breach, are the next roadmap
-item. This module deliberately stops at the SLA verdict those
-alerts will fire on: check names (`bronze_deadline`,
-`pipeline_deadline`, …) are stable identifiers an alert rule can
-key on without parsing report prose.
+A pipeline can run on time and still land nothing — or land
+everything twice. `evaluate_feed_health` judges the landed data
+per feed (Patient, Encounter, Claim, Condition, Observation,
+MedicationRequest, HL7 ADT) for one logical date, with earlier
+logical dates as the volume baseline:
+
+- **Freshness** — age of the newest landed record at `as_of`
+  against the contract SLA: 24 h for the daily FHIR batch feeds,
+  1 h lateness for streaming HL7 ADT (mirroring `contracts/`).
+  Inside the last 20% of the SLA warns; past it fails. A
+  latest-record timestamp more than 5 min ahead of `as_of` fails
+  as bad metadata, not fresh data.
+- **Volume anomaly** — current row count as a ratio to the
+  **median** of prior logical dates (median, not mean, so one
+  past spike or outage does not move the baseline). Warn outside
+  0.7–1.3x, fail outside 0.4–1.6x — empty-feed and double-load
+  territory. Zero rows always fails; fewer than 3 prior days (or
+  a zero median) warns as not judged instead of guessing.
+- **Completeness / record hygiene** — a feed that did not land
+  fails; duplicate, unknown-feed, or future-dated observations
+  fail the `feed_records` check instead of being dropped or
+  double-counted into the baseline.
+
+Feed observations are JSON (`feed`, `logical_date`, `row_count`,
+`latest_record_at`): counts and timestamps only, no patient data.
+Pass `--feed-input feeds.json` alongside `--input` and the CLI
+prints `pipeline_sla` + `feed_health` + `alert` together, writes
+`feed_health.json` / `feed_health.md` / `alert.json` with
+`--output-dir`, and exits 1 if either report failed.
+
+## Alert payloads
+
+`build_alert_payload` (and `alert_payload_for_reports` for the
+combined SLA + feed-health verdict) turns every non-pass check
+into one vendor-neutral JSON alert payload; all-pass produces
+`None`, so silence means healthy. Severity maps fail → `critical`
+(page) and warn → `warning` (ticket). Each alert carries the
+stable check name (`bronze_deadline`, `patient_volume`, …),
+detail, and metrics — no report-prose parsing, no patient data.
+
+The `dedupe_key` is a deterministic hash of the logical date plus
+the alerting check names/statuses: re-evaluating the same breach
+later deduplicates in the receiving system, while a different
+breach alerts afresh. The payload carries no routing endpoints or
+credentials (placeholders only in deployment config); delivery —
+webhook, paging service, ticket queue — is the caller's job, fed
+by `alert.json` or the CLI's `alert` field.

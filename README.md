@@ -179,8 +179,20 @@ repository. All records are generated locally with deterministic seeds.
   finishing inside the last 20% of a window warns (no retry
   headroom). The evaluation clock is explicit, run metadata carries
   no patient data, and the report renders as JSON + Markdown with a
-  gating exit code (`docs/monitoring.md`). Freshness/volume anomaly
-  checks and alert payloads are the next roadmap item.
+  gating exit code (`docs/monitoring.md`).
+- **Feed health + alerts** — `evaluate_feed_health` judges the
+  landed data per feed: freshness against the contract SLAs (24 h
+  daily FHIR batch, 1 h HL7 ADT lateness; last-20% warns, future
+  timestamps beyond clock skew fail as bad metadata) and volume
+  against the median of prior logical dates (warn outside
+  0.7–1.3x, fail outside 0.4–1.6x; empty feeds always fail,
+  insufficient history warns instead of guessing). Missing,
+  duplicate, unknown, or future-dated feed records fail loudly.
+  `build_alert_payload` aggregates every non-pass SLA/feed check
+  into one vendor-neutral payload — severity critical (fail) or
+  warning, deterministic `dedupe_key` from logical date + check
+  names/statuses so re-evaluations deduplicate, no endpoints or
+  credentials; all-pass produces no alert.
 - **CI** — GitHub Actions workflow (`.github/workflows/ci.yml`) runs
   the unit tests on Python 3.10/3.12 plus an end-to-end pipeline smoke
   test on every push and pull request.
@@ -285,7 +297,7 @@ MIT — see `LICENSE`.
 - [x] Unity Catalog governance: row filters / PHI column masking
 - [x] Lineage documentation (`docs/lineage.md`)
 - [x] Monitoring/alerting: pipeline SLA checks
-- [ ] Monitoring/alerting: freshness + volume anomaly checks, alert payloads
+- [x] Monitoring/alerting: freshness + volume anomaly checks, alert payloads
 - [ ] FHIR Encounter expansion (generator + silver + tests)
 - [ ] FHIR Procedure (generator + silver + tests)
 - [ ] FHIR DiagnosticReport (generator + silver + tests)

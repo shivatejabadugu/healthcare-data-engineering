@@ -223,8 +223,8 @@ this order before merging:
    breaking existing rows; a renamed/removed field breaks silver
    conformance, which quarantines with a reason rather than dropping
    silently. Check `quarantine_patient` / `quarantine_fact` volume
-   after the first run (freshness/volume monitoring is the next
-   roadmap item).
+   after the first run (`healthcare_de.monitoring` feed-health
+   volume checks alert on the shift).
 3. **Silver shape changes** (new `dim_patient` column, SCD2 rule
    change) propagate to `gold.patient_360`, the PMPM member
    denominator, dbt staging models, and the Power BI model. Update
