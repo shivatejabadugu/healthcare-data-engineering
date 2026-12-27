@@ -168,6 +168,19 @@ repository. All records are generated locally with deterministic seeds.
   downstream impact-analysis order for contract, silver, gold, and
   PHI changes. Tests pin every Delta table, contract, notebook, and
   dbt model to the doc so it cannot drift from the code.
+- **Pipeline SLA monitoring** — `healthcare_de.monitoring` judges
+  one logical date's stage runs (bronze → silver → gold → quality,
+  the Airflow task chain) against explicit SLAs: per-stage deadlines
+  (6/8/10/12 h after logical-date midnight UTC) and duration budgets,
+  completeness, latest-attempt status, strict stage order, and retry
+  counts capped at the DAG's initial try + 2 retries, with the
+  quality gate's midday deadline as the consumer-facing pipeline
+  SLA. Missing stages warn before their deadline and fail after it;
+  finishing inside the last 20% of a window warns (no retry
+  headroom). The evaluation clock is explicit, run metadata carries
+  no patient data, and the report renders as JSON + Markdown with a
+  gating exit code (`docs/monitoring.md`). Freshness/volume anomaly
+  checks and alert payloads are the next roadmap item.
 - **CI** — GitHub Actions workflow (`.github/workflows/ci.yml`) runs
   the unit tests on Python 3.10/3.12 plus an end-to-end pipeline smoke
   test on every push and pull request.
@@ -216,7 +229,7 @@ src/healthcare_de/   ingestion, transforms, quality, pipeline, results
 dags/                Airflow DAG (thin: calls healthcare_de.pipeline)
 notebooks/           Databricks PySpark notebooks (bronze/silver/gold)
 tests/               unit tests (pytest)
-docs/                architecture, Power BI spec, lineage
+docs/                architecture, Power BI spec, lineage, monitoring
 contracts/           YAML data contract per source feed
 infra/               Terraform modules + examples (placeholders only)
 sql/delta/           Delta table DDL + maintenance statements
@@ -271,7 +284,7 @@ MIT — see `LICENSE`.
 - [x] Unity Catalog governance: grants
 - [x] Unity Catalog governance: row filters / PHI column masking
 - [x] Lineage documentation (`docs/lineage.md`)
-- [ ] Monitoring/alerting: pipeline SLA checks
+- [x] Monitoring/alerting: pipeline SLA checks
 - [ ] Monitoring/alerting: freshness + volume anomaly checks, alert payloads
 - [ ] FHIR Encounter expansion (generator + silver + tests)
 - [ ] FHIR Procedure (generator + silver + tests)
