@@ -158,6 +158,16 @@ repository. All records are generated locally with deterministic seeds.
   bronze relies on the grant boundary (no human `SELECT`, no file
   access). Tests pin every attachment to a real DDL column/type and
   the silver/gold function copies to each other.
+- **Lineage** — `docs/lineage.md` is the reviewed lineage record:
+  Mermaid table graph from the seven contracted source feeds through
+  bronze/silver/gold to Power BI, an edge catalogue naming the
+  transform code and merge key per hop, column lineage for the PMPM /
+  readmissions / patient-360 marts, dbt lineage, how Unity Catalog
+  observed lineage (`system.access.table_lineage` /
+  `column_lineage`) complements the reviewed record, and the
+  downstream impact-analysis order for contract, silver, gold, and
+  PHI changes. Tests pin every Delta table, contract, notebook, and
+  dbt model to the doc so it cannot drift from the code.
 - **CI** — GitHub Actions workflow (`.github/workflows/ci.yml`) runs
   the unit tests on Python 3.10/3.12 plus an end-to-end pipeline smoke
   test on every push and pull request.
@@ -206,7 +216,7 @@ src/healthcare_de/   ingestion, transforms, quality, pipeline, results
 dags/                Airflow DAG (thin: calls healthcare_de.pipeline)
 notebooks/           Databricks PySpark notebooks (bronze/silver/gold)
 tests/               unit tests (pytest)
-docs/                architecture and data-model notes
+docs/                architecture, Power BI spec, lineage
 contracts/           YAML data contract per source feed
 infra/               Terraform modules + examples (placeholders only)
 sql/delta/           Delta table DDL + maintenance statements
@@ -260,7 +270,7 @@ MIT — see `LICENSE`.
 - [x] Delta Lake table DDL + OPTIMIZE/ZORDER/VACUUM maintenance jobs
 - [x] Unity Catalog governance: grants
 - [x] Unity Catalog governance: row filters / PHI column masking
-- [ ] Lineage documentation
+- [x] Lineage documentation (`docs/lineage.md`)
 - [ ] Monitoring/alerting: pipeline SLA checks
 - [ ] Monitoring/alerting: freshness + volume anomaly checks, alert payloads
 - [ ] FHIR Encounter expansion (generator + silver + tests)
