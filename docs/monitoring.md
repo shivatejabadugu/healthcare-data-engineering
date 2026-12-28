@@ -84,7 +84,7 @@ over plain JSON with no Airflow installed.
 A pipeline can run on time and still land nothing — or land
 everything twice. `evaluate_feed_health` judges the landed data
 per feed (Patient, Encounter, Claim, Condition, Observation,
-MedicationRequest, HL7 ADT) for one logical date, with earlier
+MedicationRequest, Procedure, HL7 ADT) for one logical date, with earlier
 logical dates as the volume baseline:
 
 - **Freshness** — age of the newest landed record at `as_of`

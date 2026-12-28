@@ -22,6 +22,7 @@ system, endpoint, or credential is named anywhere in `contracts/`.
 | `fhir-condition.yaml` | FHIR R4 Condition | `Condition` | daily batch | 24 h |
 | `fhir-observation.yaml` | FHIR R4 Observation | `Observation` | daily batch | 24 h |
 | `fhir-medication-request.yaml` | FHIR R4 MedicationRequest | `MedicationRequest` | daily batch | 24 h |
+| `fhir-procedure.yaml` | FHIR R4 Procedure | `Procedure` | daily batch | 24 h |
 | `hl7-adt.yaml` | HL7 v2 ADT (A01/A03/A08) | `HL7:ADT^A01` etc. | streaming | 1 h lateness |
 
 ## How a contract is enforced
@@ -47,8 +48,8 @@ system, endpoint, or credential is named anywhere in `contracts/`.
 Exact replays are not violations: bronze/silver dedupe on
 `(record_type, natural_key, payload_hash)`, so re-sending a batch is
 idempotent. The same natural key with *different* content is a new
-version (SCD2 for patients, latest-status-wins for conditions and
-medications), except HL7 control ids, where different content under
+version (SCD2 for patients, latest-status-wins for conditions,
+medications, encounters, and procedures), except HL7 control ids, where different content under
 one MSH-10 is a source bug and raises.
 
 ## Versioning and breaking changes

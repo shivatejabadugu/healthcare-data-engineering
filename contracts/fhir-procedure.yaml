@@ -1,0 +1,80 @@
+# Data contract: FHIR R4 Procedure feed. See contracts/README.md.
+contract_id: fhir-procedure
+version: 1.0.0
+status: active
+source:
+  system: synthetic-ehr          # placeholder; synthetic feed only
+  format: FHIR R4 Bundle (application/fhir+json)
+  record_type: Procedure
+  natural_key: id
+  delivery: daily batch file drop
+  freshness_sla_hours: 24
+  completeness: all procedures completed or updated since previous batch
+owner:
+  producer_team: ehr-integration (placeholder)
+  consumer_team: data-platform (placeholder)
+  contact: data-platform@example.invalid
+schema:
+  - {name: resourceType, type: string, required: true, phi: false, allowed: [Procedure]}
+  - {name: id, type: string, required: true, phi: false, notes: bronze natural_key}
+  - {name: status, type: string, required: true, phi: false, allowed: [preparation, in-progress, not-done, on-hold, stopped, completed, entered-in-error, unknown]}
+  - {name: "category.coding[0].code", type: string, required: true, phi: false, allowed: [surgical, diagnostic, therapeutic], notes: placeholder code system}
+  - {name: "code.coding[0].system", type: string, required: true, phi: false, allowed: ["http://www.ama-assn.org/go/cpt"]}
+  - {name: "code.coding[0].code", type: string, required: true, phi: true, format: CPT (5 digits)}
+  - {name: "code.coding[0].display", type: string, required: false, phi: true}
+  - {name: subject.reference, type: string, required: true, phi: true, format: Patient/<patient-id>}
+  - {name: encounter.reference, type: string, required: true, phi: true, format: Encounter/<encounter-id>, notes: orphan procedures quarantine; volume joins through the encounter}
+  - {name: performedPeriod.start, type: date, required: false, phi: true, format: YYYY-MM-DD, notes: required unless status is not-done}
+  - {name: performedPeriod.end, type: date, required: false, phi: true, format: YYYY-MM-DD, notes: defaults to performedPeriod.start when absent}
+  - {name: "reasonCode[0].coding[0].code", type: string, required: false, phi: true, format: ICD-10-CM, notes: legacy text-only accepted by silver with empty code}
+  - {name: "reasonCode[0].text", type: string, required: false, phi: true}
+  - {name: location.reference, type: string, required: false, phi: false, format: Location/<location-id>}
+  - {name: statusReason.text, type: string, required: false, phi: true, notes: sent when status is not-done}
+quality_rules:
+  - id: procedure-patient-reference
+    rule: subject.reference resolves to Patient/<id>
+    severity: quarantine
+    quarantine_reason: missing_patient_reference
+    enforced_in: healthcare_de.procedures
+  - id: procedure-encounter-reference
+    rule: encounter.reference resolves to Encounter/<id>; orphan procedures cannot join encounter throughput or cost
+    severity: quarantine
+    quarantine_reason: missing_encounter_reference
+    enforced_in: healthcare_de.procedures
+  - id: procedure-status-valueset
+    rule: status in the FHIR R4 Procedure.status valueset
+    severity: quarantine
+    quarantine_reason: "invalid_procedure_status:<code>"
+    enforced_in: healthcare_de.procedures
+  - id: procedure-category-valueset
+    rule: category code in surgical/diagnostic/therapeutic
+    severity: quarantine
+    quarantine_reason: "invalid_procedure_category:<code>"
+    enforced_in: healthcare_de.procedures
+  - id: procedure-cpt-coding
+    rule: code.coding CPT code is 5 digits
+    severity: quarantine
+    quarantine_reason: invalid_cpt_code
+    enforced_in: healthcare_de.procedures
+  - id: procedure-performed-period
+    rule: performedPeriod.start parses as a date, not after ingestion, required unless not-done; performedPeriod.end not before start
+    severity: quarantine
+    quarantine_reason: missing_performed_period / invalid_performed_period / performed_end_before_start / performed_after_ingestion
+    enforced_in: healthcare_de.procedures
+  - id: procedure-reason-coding
+    rule: reasonCode ICD-10 coding, when sent, matches ICD-10-CM shape
+    severity: quarantine
+    quarantine_reason: invalid_reason_icd10_code
+    enforced_in: healthcare_de.procedures
+  - id: feed-freshness
+    rule: newest ingested_at within freshness_sla_hours of the run clock
+    severity: fail-gate
+    quarantine_reason: null
+    enforced_in: healthcare_de.quality.check_freshness
+downstream:
+  - silver fact_procedure (healthcare_de.procedures), procedure volume by month/category
+  - top procedures by CPT code (completed only)
+notes:
+  - Silver keeps the latest ingested version per procedure id; status progressions supersede, never double-count.
+  - Not-done procedures carry a statusReason and no performed period; they conform but are excluded from volume and top-procedure aggregates.
+  - Referential integrity to dim_patient and fact_encounter is checked by the quality gate.

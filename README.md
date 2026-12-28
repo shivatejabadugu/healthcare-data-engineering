@@ -52,6 +52,15 @@ repository. All records are generated locally with deterministic seeds.
   discharge-disposition mix. Base ids/classes/periods are unchanged
   for a seed, so claims, gold marts, and the pinned Results below
   did not move.
+- **Procedures** — synthetic FHIR `Procedure` resources (CPT-coded,
+  surgical/diagnostic/therapeutic, hung off encounters with performed
+  dates inside the encounter period) conformed in silver
+  (`healthcare_de.procedures`): latest version per procedure id,
+  orphan procedures (no Encounter reference) and completed procedures
+  with no performed period quarantined, not-done procedures kept but
+  excluded from completed-only volume-by-month/category and
+  top-procedures-by-CPT aggregates. Contract `fhir-procedure` v1.0.0;
+  the feed also joined feed-health monitoring (24 h freshness SLA).
 - **Streaming ADT** — Kafka-style micro-batch ingestion
   (`healthcare_de.streaming`): patient-keyed partitioning with stable
   CRC32 hashing, offsets committed per batch, duplicate control-id and
@@ -311,7 +320,7 @@ MIT — see `LICENSE`.
 - [x] Monitoring/alerting: pipeline SLA checks
 - [x] Monitoring/alerting: freshness + volume anomaly checks, alert payloads
 - [x] FHIR Encounter expansion (generator + silver + tests)
-- [ ] FHIR Procedure (generator + silver + tests)
+- [x] FHIR Procedure (generator + silver + tests)
 - [ ] FHIR DiagnosticReport (generator + silver + tests)
 - [ ] FHIR Coverage (generator + silver + tests)
 - [ ] FHIR Practitioner (generator + silver + tests)

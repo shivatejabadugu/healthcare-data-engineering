@@ -1,7 +1,7 @@
 """Deterministic synthetic healthcare data generator.
 
-Generates FHIR-R4-shaped Patient, Encounter, Claim, Condition, Observation
-and MedicationRequest records
+Generates FHIR-R4-shaped Patient, Encounter, Claim, Condition, Observation,
+MedicationRequest and Procedure records
 with a fixed seed so tests and demos are reproducible. No real patient
 data is used.
 """
@@ -383,3 +383,106 @@ def generate_medication_requests(patients: list[Patient], seed: int = 42) -> lis
                 "dosageInstruction": [{"text": dosage}],
             })
     return requests
+
+
+# (CPT code, display, category, encounter classes it is performed in) --
+# the procedure catalog Procedures are drawn from. Categories are the
+# surgical / diagnostic / therapeutic buckets silver validates against,
+# and class restrictions keep e.g. a knee arthroplasty out of an
+# ambulatory visit, so generator and conformance agree by construction.
+PROCEDURE_CATALOG = [
+    ("93000", "Electrocardiogram, routine ECG with interpretation",
+     "diagnostic", ("AMB", "IMP", "EMER")),
+    ("71046", "Radiologic examination, chest, 2 views",
+     "diagnostic", ("AMB", "IMP", "EMER")),
+    ("36415", "Collection of venous blood by venipuncture",
+     "diagnostic", ("AMB", "IMP", "EMER")),
+    ("76700", "Ultrasound, abdominal, complete",
+     "diagnostic", ("AMB", "IMP")),
+    ("93306", "Echocardiography, transthoracic, complete",
+     "diagnostic", ("AMB", "IMP")),
+    ("45378", "Colonoscopy, diagnostic",
+     "diagnostic", ("AMB", "IMP")),
+    ("43239", "Upper gastrointestinal endoscopy with biopsy",
+     "diagnostic", ("AMB", "IMP")),
+    ("27447", "Total knee arthroplasty",
+     "surgical", ("IMP",)),
+    ("33533", "Coronary artery bypass, single arterial graft",
+     "surgical", ("IMP",)),
+    ("44970", "Laparoscopic appendectomy",
+     "surgical", ("IMP",)),
+    ("12001", "Simple repair of superficial wounds, 2.5 cm or less",
+     "surgical", ("AMB", "EMER")),
+    ("36556", "Insertion of non-tunneled central venous catheter",
+     "surgical", ("IMP", "EMER")),
+    ("31500", "Intubation, endotracheal, emergency procedure",
+     "surgical", ("IMP", "EMER")),
+    ("96372", "Therapeutic, prophylactic, or diagnostic injection",
+     "therapeutic", ("AMB", "IMP")),
+    ("97110", "Therapeutic exercise",
+     "therapeutic", ("AMB",)),
+    ("94640", "Pressurized or nonpressurized inhalation treatment",
+     "therapeutic", ("AMB", "IMP", "EMER")),
+]
+
+_NOT_DONE_REASONS = ["patient declined (synthetic)",
+                     "contraindicated (synthetic)",
+                     "equipment unavailable (synthetic)"]
+
+
+def generate_procedures(encounters: list[dict], seed: int = 42) -> list[dict]:
+    """Generate 0-3 FHIR Procedure resources per encounter, deterministically.
+
+    Procedures hang off encounters (patient, encounter, location and
+    ICD-10 reason are inherited, performed date falls inside the
+    encounter period), a CPT code never repeats within one encounter,
+    and the catalog restricts each procedure to plausible encounter
+    classes. Most are ``completed``; a few are ``in-progress`` or
+    ``not-done`` (the latter carries a ``statusReason`` and no
+    performed period), so completed-only aggregates have real signal.
+    Runs on its own RNG stream: existing feeds are unchanged for a seed.
+    """
+    rng = random.Random(seed + 6)
+    procedures = []
+    for encounter in encounters:
+        encounter_class = encounter["class"]["code"]
+        catalog = [entry for entry in PROCEDURE_CATALOG
+                   if encounter_class in entry[3]]
+        rng.shuffle(catalog)
+        start = date.fromisoformat(encounter["period"]["start"])
+        end = date.fromisoformat(encounter["period"]["end"])
+        for code, display, category, _classes in catalog[: rng.randint(0, 3)]:
+            status = rng.choices(
+                ["completed", "in-progress", "not-done"],
+                weights=[17, 1, 1])[0]
+            procedure = {
+                "resourceType": "Procedure",
+                "id": f"proc-{len(procedures):06d}",
+                "status": status,
+                "category": {"coding": [{
+                    "system": f"{_PLACEHOLDER_SYSTEM}/procedure-category",
+                    "code": category,
+                }]},
+                "code": {"coding": [{
+                    "system": "http://www.ama-assn.org/go/cpt",
+                    "code": code,
+                    "display": display,
+                }], "text": display},
+                "subject": {"reference": encounter["subject"]["reference"]},
+                "encounter": {"reference": f"Encounter/{encounter['id']}"},
+                "reasonCode": [dict(encounter["reasonCode"][0])],
+                "location": dict(
+                    encounter["location"][0]["location"]),
+            }
+            if status == "not-done":
+                procedure["statusReason"] = {
+                    "text": rng.choice(_NOT_DONE_REASONS)}
+            else:
+                performed = start + timedelta(
+                    days=rng.randint(0, (end - start).days))
+                procedure["performedPeriod"] = {
+                    "start": performed.isoformat(),
+                    "end": performed.isoformat(),
+                }
+            procedures.append(procedure)
+    return procedures

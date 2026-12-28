@@ -25,12 +25,12 @@ schema:
   - {name: "reasonCode[0].text", type: string, required: false, phi: true}
   - {name: "reasonCode[0].coding[0].code", type: string, required: true, phi: true, format: ICD-10-CM, notes: v1.1.0; legacy text-only accepted by silver with empty code}
   - {name: "type[0].coding[0].code", type: string, required: true, phi: false, allowed: [acute, consultation, initial, follow-up, preventive], notes: v1.1.0 visit type, placeholder code system}
-  - {name: serviceType.coding[0].code, type: string, required: true, phi: false, allowed: [general-medicine, cardiology, nephrology, pulmonology, primary-care, endocrinology, emergency-medicine], notes: v1.1.0, placeholder code system}
-  - {name: priority.coding[0].code, type: string, required: true, phi: false, allowed: [elective, routine, urgent, emergent], notes: v1.1.0, placeholder code system}
+  - {name: "serviceType.coding[0].code", type: string, required: true, phi: false, allowed: [general-medicine, cardiology, nephrology, pulmonology, primary-care, endocrinology, emergency-medicine], notes: v1.1.0, placeholder code system}
+  - {name: "priority.coding[0].code", type: string, required: true, phi: false, allowed: [elective, routine, urgent, emergent], notes: v1.1.0, placeholder code system}
   - {name: "location[0].location.reference", type: string, required: true, phi: false, format: Location/<location-id>, notes: v1.1.0}
   - {name: length.value, type: number, required: true, phi: true, notes: v1.1.0 hours (UCUM h); inpatient equals stay days x 24}
-  - {name: hospitalization.admitSource.coding[0].code, type: string, required: false, phi: false, allowed: [hosp-trans, emd, outp, born, gp, mp, nursing, psych, rehab, other], notes: v1.1.0, inpatient only, FHIR admit-source valueset}
-  - {name: hospitalization.dischargeDisposition.coding[0].code, type: string, required: false, phi: false, allowed: [home, other-hcf, hosp, long, aadvice, exp, psy, rehab, snf, oth], notes: v1.1.0, required when class IMP and status finished, FHIR discharge-disposition valueset}
+  - {name: "hospitalization.admitSource.coding[0].code", type: string, required: false, phi: false, allowed: [hosp-trans, emd, outp, born, gp, mp, nursing, psych, rehab, other], notes: v1.1.0, inpatient only, FHIR admit-source valueset}
+  - {name: "hospitalization.dischargeDisposition.coding[0].code", type: string, required: false, phi: false, allowed: [home, other-hcf, hosp, long, aadvice, exp, psy, rehab, snf, oth], notes: v1.1.0, required when class IMP and status finished, FHIR discharge-disposition valueset}
 quality_rules:
   - id: encounter-patient-reference
     rule: subject.reference resolves to Patient/<id>

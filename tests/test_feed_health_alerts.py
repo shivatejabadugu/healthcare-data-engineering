@@ -32,7 +32,8 @@ AS_OF = datetime(2026, 1, 15, 13, 0, tzinfo=timezone.utc)
 HISTORY_DATES = ("2026-01-12", "2026-01-13", "2026-01-14")
 BASE_ROWS = {
     "Patient": 200, "Encounter": 532, "Claim": 532, "Condition": 299,
-    "Observation": 610, "MedicationRequest": 714, "HL7 ADT": 90,
+    "Observation": 610, "MedicationRequest": 714, "Procedure": 640,
+    "HL7 ADT": 90,
 }
 
 
