@@ -61,6 +61,17 @@ repository. All records are generated locally with deterministic seeds.
   excluded from completed-only volume-by-month/category and
   top-procedures-by-CPT aggregates. Contract `fhir-procedure` v1.0.0;
   the feed also joined feed-health monitoring (24 h freshness SLA).
+- **Diagnostic reports** — synthetic FHIR `DiagnosticReport`
+  resources (LOINC panels, LAB/RAD/ECG categories, hung off
+  encounters with effective dates inside the encounter period)
+  conformed in silver (`healthcare_de.diagnostic_reports`): latest
+  version per report id, orphan reports quarantined, final-family
+  reports must be issued (not before effective) with a
+  normal/abnormal/critical conclusion, cancelled reports kept but
+  excluded from final-only volume-by-month/category and
+  turnaround (issued − effective) / abnormal-share aggregates.
+  Contract `fhir-diagnostic-report` v1.0.0; the feed also joined
+  feed-health monitoring (24 h freshness SLA).
 - **Streaming ADT** — Kafka-style micro-batch ingestion
   (`healthcare_de.streaming`): patient-keyed partitioning with stable
   CRC32 hashing, offsets committed per batch, duplicate control-id and
@@ -180,7 +191,7 @@ repository. All records are generated locally with deterministic seeds.
   access). Tests pin every attachment to a real DDL column/type and
   the silver/gold function copies to each other.
 - **Lineage** — `docs/lineage.md` is the reviewed lineage record:
-  Mermaid table graph from the seven contracted source feeds through
+  Mermaid table graph from the contracted source feeds through
   bronze/silver/gold to Power BI, an edge catalogue naming the
   transform code and merge key per hop, column lineage for the PMPM /
   readmissions / patient-360 marts, dbt lineage, how Unity Catalog
@@ -321,7 +332,7 @@ MIT — see `LICENSE`.
 - [x] Monitoring/alerting: freshness + volume anomaly checks, alert payloads
 - [x] FHIR Encounter expansion (generator + silver + tests)
 - [x] FHIR Procedure (generator + silver + tests)
-- [ ] FHIR DiagnosticReport (generator + silver + tests)
+- [x] FHIR DiagnosticReport (generator + silver + tests)
 - [ ] FHIR Coverage (generator + silver + tests)
 - [ ] FHIR Practitioner (generator + silver + tests)
 - [ ] Incremental CDC-style loads with merge keys

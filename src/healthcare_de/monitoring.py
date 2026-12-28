@@ -619,7 +619,7 @@ def evaluate_pipeline_sla(
 # within 24 h, the streaming HL7 ADT feed within 1 h lateness.
 EXPECTED_FEEDS = (
     "Patient", "Encounter", "Claim", "Condition", "Observation",
-    "MedicationRequest", "Procedure", "HL7 ADT",
+    "MedicationRequest", "Procedure", "DiagnosticReport", "HL7 ADT",
 )
 DEFAULT_FEED_FRESHNESS_SLA_HOURS: dict[str, float] = {
     feed: (1.0 if feed == "HL7 ADT" else 24.0) for feed in EXPECTED_FEEDS

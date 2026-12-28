@@ -1,7 +1,7 @@
 """Deterministic synthetic healthcare data generator.
 
 Generates FHIR-R4-shaped Patient, Encounter, Claim, Condition, Observation,
-MedicationRequest and Procedure records
+MedicationRequest, Procedure and DiagnosticReport records
 with a fixed seed so tests and demos are reproducible. No real patient
 data is used.
 """
@@ -486,3 +486,99 @@ def generate_procedures(encounters: list[dict], seed: int = 42) -> list[dict]:
                 }
             procedures.append(procedure)
     return procedures
+
+
+# (LOINC code, display, category, encounter classes, performer) --
+# the report-panel catalog DiagnosticReports are drawn from.
+# Categories are the HL7 v2-0074 diagnostic service sections silver
+# validates against, and performers are placeholder organizations, so
+# generator and conformance agree by construction.
+DIAGNOSTIC_REPORT_CATALOG = [
+    ("24331-1", "Lipid panel in Serum or Plasma",
+     "LAB", ("AMB", "IMP"), "org-lab-main"),
+    ("58410-2", "CBC W Auto Differential panel in Blood",
+     "LAB", ("AMB", "IMP", "EMER"), "org-lab-main"),
+    ("24323-8", "Comprehensive metabolic 2000 panel in Serum or Plasma",
+     "LAB", ("AMB", "IMP", "EMER"), "org-lab-main"),
+    ("11502-2", "Laboratory report",
+     "LAB", ("AMB", "IMP", "EMER"), "org-lab-main"),
+    ("18748-4", "Diagnostic imaging study",
+     "RAD", ("AMB", "IMP", "EMER"), "org-radiology-main"),
+    ("11524-6", "EKG study",
+     "ECG", ("AMB", "IMP", "EMER"), "org-cardiology-main"),
+]
+
+_CONCLUSION_TEXT = {
+    "normal": "No critical findings (synthetic).",
+    "abnormal": "Abnormal result; follow-up advised (synthetic).",
+    "critical": "Critical result; urgent follow-up (synthetic).",
+}
+
+
+def generate_diagnostic_reports(encounters: list[dict],
+                                seed: int = 42) -> list[dict]:
+    """Generate 0-2 FHIR DiagnosticReport resources per encounter.
+
+    Reports hang off encounters (patient inherited, effective date
+    inside the encounter period, a LOINC panel never repeats within
+    one encounter, catalog restricts panels to plausible encounter
+    classes). Most are ``final`` -- issued 0-3 days after the
+    effective date with a normal/abnormal/critical conclusion; a few
+    are ``preliminary``/``partial`` (issued, no conclusion yet) or
+    ``cancelled`` (neither issued nor conclusion), so final-only
+    volume, turnaround and abnormal-rate aggregates have real
+    signal. Runs on its own RNG stream: existing feeds are unchanged
+    for a seed.
+    """
+    rng = random.Random(seed + 7)
+    reports = []
+    for encounter in encounters:
+        encounter_class = encounter["class"]["code"]
+        catalog = [entry for entry in DIAGNOSTIC_REPORT_CATALOG
+                   if encounter_class in entry[3]]
+        rng.shuffle(catalog)
+        start = date.fromisoformat(encounter["period"]["start"])
+        end = date.fromisoformat(encounter["period"]["end"])
+        for code, display, category, _classes, performer in \
+                catalog[: rng.randint(0, 2)]:
+            status = rng.choices(
+                ["final", "preliminary", "partial", "cancelled"],
+                weights=[17, 1, 1, 1])[0]
+            effective = start + timedelta(
+                days=rng.randint(0, (end - start).days))
+            report = {
+                "resourceType": "DiagnosticReport",
+                "id": f"diag-{len(reports):06d}",
+                "status": status,
+                "category": [{"coding": [{
+                    "system": ("http://terminology.hl7.org/CodeSystem/"
+                               "v2-0074"),
+                    "code": category,
+                }]}],
+                "code": {"coding": [{
+                    "system": "http://loinc.org",
+                    "code": code,
+                    "display": display,
+                }], "text": display},
+                "subject": {"reference": encounter["subject"]["reference"]},
+                "encounter": {"reference": f"Encounter/{encounter['id']}"},
+                "effectiveDateTime": effective.isoformat(),
+                "performer": [{
+                    "reference": f"Organization/{performer}",
+                    "display": performer,
+                }],
+            }
+            if status != "cancelled":
+                issued = effective + timedelta(days=rng.randint(0, 3))
+                report["issued"] = issued.isoformat()
+            if status == "final":
+                conclusion = rng.choices(
+                    ["normal", "abnormal", "critical"],
+                    weights=[14, 5, 1])[0]
+                report["conclusion"] = _CONCLUSION_TEXT[conclusion]
+                report["conclusionCode"] = [{"coding": [{
+                    "system": f"{_PLACEHOLDER_SYSTEM}/report-conclusion",
+                    "code": conclusion,
+                }]}]
+            reports.append(report)
+    return reports

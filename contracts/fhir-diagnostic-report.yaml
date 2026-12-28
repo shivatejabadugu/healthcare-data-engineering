@@ -1,0 +1,84 @@
+# Data contract: FHIR R4 DiagnosticReport feed. See contracts/README.md.
+contract_id: fhir-diagnostic-report
+version: 1.0.0
+status: active
+source:
+  system: synthetic-ehr          # placeholder; synthetic feed only
+  format: FHIR R4 Bundle (application/fhir+json)
+  record_type: DiagnosticReport
+  natural_key: id
+  delivery: daily batch file drop
+  freshness_sla_hours: 24
+  completeness: all reports issued or updated since previous batch
+owner:
+  producer_team: ehr-integration (placeholder)
+  consumer_team: data-platform (placeholder)
+  contact: data-platform@example.invalid
+schema:
+  - {name: resourceType, type: string, required: true, phi: false, allowed: [DiagnosticReport]}
+  - {name: id, type: string, required: true, phi: false, notes: bronze natural_key}
+  - {name: status, type: string, required: true, phi: false, allowed: [registered, partial, preliminary, final, amended, corrected, appended, cancelled, entered-in-error, unknown]}
+  - {name: "category[0].coding[0].code", type: string, required: true, phi: false, allowed: [LAB, RAD, ECG], notes: HL7 v2-0074 diagnostic service section}
+  - {name: "code.coding[0].system", type: string, required: true, phi: false, allowed: ["http://loinc.org"]}
+  - {name: "code.coding[0].code", type: string, required: true, phi: true, format: LOINC panel (digits-hyphen-check-digit)}
+  - {name: "code.coding[0].display", type: string, required: false, phi: true}
+  - {name: subject.reference, type: string, required: true, phi: true, format: Patient/<patient-id>}
+  - {name: encounter.reference, type: string, required: true, phi: true, format: Encounter/<encounter-id>, notes: orphan reports quarantine; volume and turnaround join through the encounter}
+  - {name: effectiveDateTime, type: date, required: true, phi: true, format: YYYY-MM-DD, notes: specimen/study date; not after ingestion}
+  - {name: issued, type: date, required: false, phi: true, format: YYYY-MM-DD, notes: required for final/amended/corrected/appended; not before effectiveDateTime, not after ingestion}
+  - {name: "performer[0].reference", type: string, required: false, phi: false, format: Organization/<organization-id>}
+  - {name: conclusion, type: string, required: false, phi: true, notes: free-text conclusion sent with final reports}
+  - {name: "conclusionCode[0].coding[0].code", type: string, required: false, phi: true, allowed: [normal, abnormal, critical], notes: placeholder code system; required for final/amended/corrected/appended}
+quality_rules:
+  - id: report-patient-reference
+    rule: subject.reference resolves to Patient/<id>
+    severity: quarantine
+    quarantine_reason: missing_patient_reference
+    enforced_in: healthcare_de.diagnostic_reports
+  - id: report-encounter-reference
+    rule: encounter.reference resolves to Encounter/<id>; orphan reports cannot join encounter throughput or cost
+    severity: quarantine
+    quarantine_reason: missing_encounter_reference
+    enforced_in: healthcare_de.diagnostic_reports
+  - id: report-status-valueset
+    rule: status in the FHIR R4 DiagnosticReport.status valueset
+    severity: quarantine
+    quarantine_reason: "invalid_report_status:<code>"
+    enforced_in: healthcare_de.diagnostic_reports
+  - id: report-category-valueset
+    rule: category code in LAB/RAD/ECG (HL7 v2-0074 diagnostic service section)
+    severity: quarantine
+    quarantine_reason: "invalid_report_category:<code>"
+    enforced_in: healthcare_de.diagnostic_reports
+  - id: report-loinc-coding
+    rule: code.coding LOINC panel code matches LOINC shape
+    severity: quarantine
+    quarantine_reason: invalid_loinc_code
+    enforced_in: healthcare_de.diagnostic_reports
+  - id: report-effective-date
+    rule: effectiveDateTime present, parses as a date, not after ingestion
+    severity: quarantine
+    quarantine_reason: missing_effective_date / invalid_effective_date / effective_after_ingestion
+    enforced_in: healthcare_de.diagnostic_reports
+  - id: report-issued-date
+    rule: issued parses as a date, required for final-family statuses, not before effectiveDateTime, not after ingestion
+    severity: quarantine
+    quarantine_reason: missing_issued_date / invalid_issued_date / issued_before_effective / issued_after_ingestion
+    enforced_in: healthcare_de.diagnostic_reports
+  - id: report-conclusion
+    rule: conclusionCode in normal/abnormal/critical when sent, and required for final-family statuses
+    severity: quarantine
+    quarantine_reason: "missing_conclusion_code / invalid_conclusion_code:<code>"
+    enforced_in: healthcare_de.diagnostic_reports
+  - id: feed-freshness
+    rule: newest ingested_at within freshness_sla_hours of the run clock
+    severity: fail-gate
+    quarantine_reason: null
+    enforced_in: healthcare_de.quality.check_freshness
+downstream:
+  - silver fact_diagnostic_report (healthcare_de.diagnostic_reports), final-report volume by month/category
+  - turnaround (issued - effective) and abnormal share by category, final reports only
+notes:
+  - Silver keeps the latest ingested version per report id; status progressions supersede, never double-count.
+  - Cancelled reports carry neither issued nor conclusionCode; they conform but are excluded from volume, turnaround and abnormal aggregates.
+  - Referential integrity to dim_patient and fact_encounter is checked by the quality gate.

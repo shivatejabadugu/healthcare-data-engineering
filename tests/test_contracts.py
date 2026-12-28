@@ -26,6 +26,7 @@ EXPECTED = {
     "fhir-observation.yaml": "Observation",
     "fhir-medication-request.yaml": "MedicationRequest",
     "fhir-procedure.yaml": "Procedure",
+    "fhir-diagnostic-report.yaml": "DiagnosticReport",
     "hl7-adt.yaml": "HL7:ADT",
 }
 
@@ -68,6 +69,15 @@ REASONS = {
         "invalid_cpt_code", "missing_performed_period",
         "invalid_performed_period", "performed_end_before_start",
         "performed_after_ingestion", "invalid_reason_icd10_code",
+    ],
+    "fhir-diagnostic-report.yaml": [
+        "missing_patient_reference", "missing_encounter_reference",
+        "invalid_report_status", "invalid_report_category",
+        "invalid_loinc_code", "missing_effective_date",
+        "invalid_effective_date", "effective_after_ingestion",
+        "missing_issued_date", "invalid_issued_date",
+        "issued_before_effective", "issued_after_ingestion",
+        "missing_conclusion_code", "invalid_conclusion_code",
     ],
     "hl7-adt.yaml": [
         "late: event time behind watermark", "missing_patient_id",
@@ -122,6 +132,7 @@ def test_contracts_name_every_quarantine_reason_the_code_returns():
         (ROOT / "src" / "healthcare_de" / module).read_text(encoding="utf-8")
         for module in ("silver.py", "gold.py", "conditions.py",
                        "encounters.py", "observations.py", "procedures.py",
+                       "diagnostic_reports.py",
                        "medications.py", "streaming.py")
     )
     for reasons in REASONS.values():
@@ -146,6 +157,12 @@ def test_contract_schema_covers_the_fields_the_generator_emits():
             synthetic.generate_encounters(
                 synthetic.generate_patients(50, seed=42), seed=42),
             seed=42)[0],
+        "fhir-diagnostic-report.yaml": next(
+            r for r in synthetic.generate_diagnostic_reports(
+                synthetic.generate_encounters(
+                    synthetic.generate_patients(50, seed=42), seed=42),
+                seed=42)
+            if r["status"] == "final"),
     }
     for name, sample in samples.items():
         text = _text(name)

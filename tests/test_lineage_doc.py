@@ -36,7 +36,7 @@ def test_every_contract_is_in_lineage_doc():
         )
         assert match, contract
         contract_ids.add(match.group(1))
-    assert len(contract_ids) == 8, contract_ids
+    assert len(contract_ids) == 9, contract_ids
     for contract_id in sorted(contract_ids):
         assert contract_id in DOC, f"{contract_id} missing from lineage doc"
 
