@@ -40,6 +40,18 @@ repository. All records are generated locally with deterministic seeds.
   replace a day's partitions instead of duplicating rows. The stage
   functions live in `healthcare_de.pipeline` and run without Airflow:
   `python -m healthcare_de.pipeline --logical-date 2026-01-15`.
+- **Encounters (expanded)** — the Encounter feed
+  (contract `fhir-encounter` v1.1.0) now carries visit/service type,
+  priority, ICD-10-coded reason, location, length, and for inpatient
+  stays admit source + discharge disposition. Silver conformance
+  (`healthcare_de.encounters`) keeps the latest version per encounter
+  id (status progressions supersede, never double-count), quarantines
+  invalid status/class/priority/coding/length and finished inpatient
+  stays with no discharge disposition, derives length of stay, and
+  aggregates finished-only throughput by month/class plus the
+  discharge-disposition mix. Base ids/classes/periods are unchanged
+  for a seed, so claims, gold marts, and the pinned Results below
+  did not move.
 - **Streaming ADT** — Kafka-style micro-batch ingestion
   (`healthcare_de.streaming`): patient-keyed partitioning with stable
   CRC32 hashing, offsets committed per batch, duplicate control-id and
@@ -298,7 +310,7 @@ MIT — see `LICENSE`.
 - [x] Lineage documentation (`docs/lineage.md`)
 - [x] Monitoring/alerting: pipeline SLA checks
 - [x] Monitoring/alerting: freshness + volume anomaly checks, alert payloads
-- [ ] FHIR Encounter expansion (generator + silver + tests)
+- [x] FHIR Encounter expansion (generator + silver + tests)
 - [ ] FHIR Procedure (generator + silver + tests)
 - [ ] FHIR DiagnosticReport (generator + silver + tests)
 - [ ] FHIR Coverage (generator + silver + tests)

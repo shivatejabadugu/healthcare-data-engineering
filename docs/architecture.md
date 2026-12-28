@@ -24,7 +24,7 @@ flowchart LR
 
     subgraph lakehouse["Lakehouse (Delta Lake, Unity Catalog)"]
         BRONZE[("bronze<br/>bronze_fhir_resources<br/>append-only, payload hash")]
-        SILVER[("silver<br/>dim_patient (SCD2)<br/>fact_condition, observations,<br/>medications")]
+        SILVER[("silver<br/>dim_patient (SCD2)<br/>fact_encounter, fact_condition,<br/>observations, medications")]
         GOLD[("gold<br/>patient_360, pmpm,<br/>readmissions")]
         QUAR[("quarantine<br/>quarantine_patient<br/>quarantine_fact<br/>with reason codes")]
     end
@@ -72,7 +72,7 @@ that exists only in the diagram.
 | Synthetic sources | `src/healthcare_de/synthetic.py` | — |
 | Bronze ingestion | `src/healthcare_de/bronze.py` (`ingest_fhir_bundle`, `ingest_hl7_messages`, `parse_hl7_adt`) | `notebooks/01_bronze_ingestion.py` |
 | Silver patient conformance | `src/healthcare_de/silver.py` (`conform_patients`, SCD2 `build_patient_dimension`) | `notebooks/02_silver_conformance.py` |
-| Silver Condition / Observation / MedicationRequest | `src/healthcare_de/conditions.py`, `src/healthcare_de/observations.py`, `src/healthcare_de/medications.py` | — |
+| Silver Encounter / Condition / Observation / MedicationRequest | `src/healthcare_de/encounters.py`, `src/healthcare_de/conditions.py`, `src/healthcare_de/observations.py`, `src/healthcare_de/medications.py` | — |
 | Gold facts + marts | `src/healthcare_de/gold.py` (`conform_facts`, `patient_360`, `pmpm`, `readmissions`) | `notebooks/03_gold_marts.py`, `dbt/models/marts/` |
 | Data quality | `src/healthcare_de/quality.py` (`build_reconciliation`) | `dbt/tests/` singular tests |
 | Orchestration | `src/healthcare_de/pipeline.py` (stage functions, `--logical-date`) | `dags/healthcare_medallion_dag.py` (Airflow) |
@@ -278,7 +278,9 @@ with OPTIMIZE/ZORDER/VACUUM maintenance (`sql/delta/`,
 masking + row filters (`sql/governance/`), lineage documentation
 (`docs/lineage.md`), and pipeline SLA monitoring
 (`healthcare_de.monitoring`, `docs/monitoring.md`, including
-freshness/volume anomaly checks and alert payloads). Not built yet:
-additional FHIR resources (Encounter expansion, Procedure,
-DiagnosticReport, Coverage, Practitioner), CDC-style incremental
+freshness/volume anomaly checks and alert payloads), and the
+expanded Encounter feed with silver conformance
+(`healthcare_de.encounters`). Not built yet:
+additional FHIR resources (Procedure, DiagnosticReport, Coverage,
+Practitioner), CDC-style incremental
 loads, backfill/replay tooling, and performance-tuning notes.

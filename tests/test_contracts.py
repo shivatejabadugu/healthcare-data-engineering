@@ -38,6 +38,10 @@ REASONS = {
     "fhir-encounter.yaml": [
         "missing_patient_reference", "invalid_encounter_class",
         "invalid_encounter_period", "encounter_end_before_start",
+        "invalid_encounter_status", "encounter_start_after_ingestion",
+        "invalid_priority", "invalid_reason_icd10_code",
+        "invalid_encounter_length", "invalid_admit_source",
+        "invalid_discharge_disposition", "missing_discharge_disposition",
     ],
     "fhir-claim.yaml": [
         "missing_patient_reference", "invalid_billable_period",
@@ -72,8 +76,10 @@ def test_every_source_has_a_contract_with_the_required_sections():
     assert sorted(p.name for p in CONTRACTS.glob("*.yaml")) == sorted(EXPECTED)
     for name, record_type in EXPECTED.items():
         text = _text(name)
+        version = "version: 1.1.0" if name == "fhir-encounter.yaml" \
+            else "version: 1.0.0"
         for section in (
-            "contract_id:", "version: 1.0.0", "status: active", "source:",
+            "contract_id:", version, "status: active", "source:",
             "freshness_sla_hours:", "owner:", "producer_team:",
             "consumer_team:", "schema:", "quality_rules:", "downstream:",
             "phi: true", "phi: false",
@@ -107,7 +113,8 @@ def test_contracts_name_every_quarantine_reason_the_code_returns():
     source = "".join(
         (ROOT / "src" / "healthcare_de" / module).read_text(encoding="utf-8")
         for module in ("silver.py", "gold.py", "conditions.py",
-                       "observations.py", "medications.py", "streaming.py")
+                       "encounters.py", "observations.py",
+                       "medications.py", "streaming.py")
     )
     for reasons in REASONS.values():
         for reason in reasons:

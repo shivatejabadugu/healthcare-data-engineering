@@ -1,6 +1,6 @@
 # Data contract: FHIR R4 Encounter feed. See contracts/README.md.
 contract_id: fhir-encounter
-version: 1.0.0
+version: 1.1.0
 status: active
 source:
   system: synthetic-ehr          # placeholder; synthetic feed only
@@ -17,36 +17,74 @@ owner:
 schema:
   - {name: resourceType, type: string, required: true, phi: false, allowed: [Encounter]}
   - {name: id, type: string, required: true, phi: false, notes: bronze natural_key}
-  - {name: status, type: string, required: true, phi: false, allowed: [finished]}
+  - {name: status, type: string, required: true, phi: false, allowed: [planned, arrived, triaged, in-progress, onleave, finished, cancelled, entered-in-error, unknown]}
   - {name: class.code, type: string, required: true, phi: false, allowed: [IMP, AMB, EMER]}
   - {name: subject.reference, type: string, required: true, phi: true, format: Patient/<patient-id>}
   - {name: period.start, type: date, required: true, phi: true, format: YYYY-MM-DD}
   - {name: period.end, type: date, required: false, phi: true, format: YYYY-MM-DD, notes: defaults to period.start when absent}
   - {name: "reasonCode[0].text", type: string, required: false, phi: true}
+  - {name: "reasonCode[0].coding[0].code", type: string, required: true, phi: true, format: ICD-10-CM, notes: v1.1.0; legacy text-only accepted by silver with empty code}
+  - {name: "type[0].coding[0].code", type: string, required: true, phi: false, allowed: [acute, consultation, initial, follow-up, preventive], notes: v1.1.0 visit type, placeholder code system}
+  - {name: serviceType.coding[0].code, type: string, required: true, phi: false, allowed: [general-medicine, cardiology, nephrology, pulmonology, primary-care, endocrinology, emergency-medicine], notes: v1.1.0, placeholder code system}
+  - {name: priority.coding[0].code, type: string, required: true, phi: false, allowed: [elective, routine, urgent, emergent], notes: v1.1.0, placeholder code system}
+  - {name: "location[0].location.reference", type: string, required: true, phi: false, format: Location/<location-id>, notes: v1.1.0}
+  - {name: length.value, type: number, required: true, phi: true, notes: v1.1.0 hours (UCUM h); inpatient equals stay days x 24}
+  - {name: hospitalization.admitSource.coding[0].code, type: string, required: false, phi: false, allowed: [hosp-trans, emd, outp, born, gp, mp, nursing, psych, rehab, other], notes: v1.1.0, inpatient only, FHIR admit-source valueset}
+  - {name: hospitalization.dischargeDisposition.coding[0].code, type: string, required: false, phi: false, allowed: [home, other-hcf, hosp, long, aadvice, exp, psy, rehab, snf, oth], notes: v1.1.0, required when class IMP and status finished, FHIR discharge-disposition valueset}
 quality_rules:
   - id: encounter-patient-reference
     rule: subject.reference resolves to Patient/<id>
     severity: quarantine
     quarantine_reason: missing_patient_reference
-    enforced_in: healthcare_de.gold
-  - id: encounter-period
-    rule: period.start parses as a date; period.end not before period.start
+    enforced_in: healthcare_de.encounters (also healthcare_de.gold fact)
+  - id: encounter-status-valueset
+    rule: status in the FHIR R4 Encounter.status valueset
     severity: quarantine
-    quarantine_reason: invalid_encounter_period / encounter_end_before_start
-    enforced_in: healthcare_de.gold
+    quarantine_reason: "invalid_encounter_status:<code>"
+    enforced_in: healthcare_de.encounters
+  - id: encounter-period
+    rule: period.start parses as a date, not after ingestion; period.end not before period.start
+    severity: quarantine
+    quarantine_reason: invalid_encounter_period / encounter_end_before_start / encounter_start_after_ingestion
+    enforced_in: healthcare_de.encounters (also healthcare_de.gold fact)
   - id: encounter-class-valueset
     rule: class.code in IMP (inpatient), AMB (ambulatory), EMER (emergency)
     severity: quarantine
-    quarantine_reason: "invalid_encounter_class:<code>" 
-    enforced_in: healthcare_de.gold
+    quarantine_reason: "invalid_encounter_class:<code>"
+    enforced_in: healthcare_de.encounters (also healthcare_de.gold fact)
+  - id: encounter-priority-valueset
+    rule: priority code, when sent, in elective/routine/urgent/emergent
+    severity: quarantine
+    quarantine_reason: "invalid_priority:<code>"
+    enforced_in: healthcare_de.encounters
+  - id: encounter-reason-coding
+    rule: reasonCode ICD-10 coding, when sent, matches ICD-10-CM shape
+    severity: quarantine
+    quarantine_reason: invalid_reason_icd10_code
+    enforced_in: healthcare_de.encounters
+  - id: encounter-length
+    rule: length.value, when sent, is a non-negative number of hours
+    severity: quarantine
+    quarantine_reason: invalid_encounter_length
+    enforced_in: healthcare_de.encounters
+  - id: encounter-hospitalization
+    rule: admitSource/dischargeDisposition codes in FHIR valuesets; finished inpatient stays must carry a discharge disposition
+    severity: quarantine
+    quarantine_reason: "invalid_admit_source:<code> / invalid_discharge_disposition:<code> / missing_discharge_disposition"
+    enforced_in: healthcare_de.encounters
   - id: feed-freshness
     rule: newest ingested_at within freshness_sla_hours of the run clock
     severity: fail-gate
     quarantine_reason: null
     enforced_in: healthcare_de.quality.check_freshness
 downstream:
+  - silver fact_encounter (healthcare_de.encounters), encounter throughput by month/class
   - gold fact_encounter, encounter throughput
   - gold 30-day readmissions (IMP discharges only)
+  - discharge-disposition mix (finished inpatient stays)
 notes:
   - Inpatient (IMP) period.end is the discharge date readmissions measure from.
+  - Silver keeps the latest ingested version per encounter id; status progressions supersede, never double-count.
+  - Cancelled / entered-in-error rows conform but are excluded from throughput and disposition aggregates.
   - Referential integrity to dim_patient is checked by the quality gate.
+  - v1.1.0 (expanded feed) is additive over v1.0.0; no field was removed or retyped.

@@ -60,13 +60,119 @@ def generate_patients(count: int, seed: int = 42) -> list[Patient]:
 
 ENCOUNTER_CLASSES = ["IMP", "AMB", "EMER"]  # inpatient, ambulatory, emergency
 
+# Expanded Encounter feed (contract fhir-encounter v1.1.0): service and
+# visit types are local placeholder code systems (synthetic feed only);
+# admit source / discharge disposition use the FHIR valuesets silver
+# validates against, so generator and conformance agree by construction.
+_SERVICE_TYPES = {
+    "IMP": ["general-medicine", "cardiology", "nephrology", "pulmonology"],
+    "AMB": ["primary-care", "endocrinology", "cardiology", "nephrology"],
+    "EMER": ["emergency-medicine"],
+}
+_VISIT_TYPES = {
+    "IMP": ["acute", "consultation"],
+    "AMB": ["initial", "follow-up", "preventive", "consultation"],
+    "EMER": ["acute"],
+}
+_PRIORITIES = {  # (code, weight) per class
+    "IMP": [("urgent", 5), ("emergent", 3), ("elective", 2)],
+    "AMB": [("routine", 7), ("elective", 2), ("urgent", 1)],
+    "EMER": [("emergent", 6), ("urgent", 4)],
+}
+_ADMIT_SOURCES = [("emd", 5), ("outp", 3), ("gp", 2),
+                  ("hosp-trans", 1), ("nursing", 1)]
+_DISCHARGE_DISPOSITIONS = [("home", 10), ("snf", 2), ("rehab", 1),
+                           ("other-hcf", 1), ("hosp", 1), ("aadvice", 1)]
+_LOCATIONS = {
+    "IMP": [("loc-ward-4a", "Ward 4A"), ("loc-ward-5b", "Ward 5B"),
+            ("loc-icu-1", "ICU 1")],
+    "AMB": [("loc-clinic-main", "Main Clinic"),
+            ("loc-clinic-north", "North Clinic")],
+    "EMER": [("loc-ed-main", "Emergency Department")],
+}
+_PLACEHOLDER_SYSTEM = "https://example.invalid/fhir/CodeSystem"
+
+
+def _weighted(rng: random.Random, pairs: list[tuple[str, int]]) -> str:
+    return rng.choices([code for code, _ in pairs],
+                       weights=[weight for _, weight in pairs])[0]
+
+
+def _expand_encounter(encounter: dict, rng: random.Random) -> dict:
+    """Add the v1.1.0 fields to one base encounter, in place.
+
+    Runs on its own RNG stream after the base fields are drawn, so
+    ids, classes, periods and reasons -- everything claims, gold
+    marts and the pinned README results depend on -- are unchanged
+    from the pre-expansion generator for the same seed.
+    """
+    encounter_class = encounter["class"]["code"]
+    start = date.fromisoformat(encounter["period"]["start"])
+    end = date.fromisoformat(encounter["period"]["end"])
+    stay_days = (end - start).days
+
+    # Coded reason: CONDITIONS entries are "<ICD-10> <display>"; keep
+    # the original text so existing consumers see no change.
+    reason_text = encounter["reasonCode"][0]["text"]
+    icd10_code, _, display = reason_text.partition(" ")
+    encounter["reasonCode"] = [{
+        "coding": [{
+            "system": "http://hl7.org/fhir/sid/icd-10-cm",
+            "code": icd10_code,
+            "display": display,
+        }],
+        "text": reason_text,
+    }]
+    encounter["type"] = [{"coding": [{
+        "system": f"{_PLACEHOLDER_SYSTEM}/visit-type",
+        "code": rng.choice(_VISIT_TYPES[encounter_class]),
+    }]}]
+    encounter["serviceType"] = {"coding": [{
+        "system": f"{_PLACEHOLDER_SYSTEM}/service-type",
+        "code": rng.choice(_SERVICE_TYPES[encounter_class]),
+    }]}
+    encounter["priority"] = {"coding": [{
+        "system": f"{_PLACEHOLDER_SYSTEM}/encounter-priority",
+        "code": _weighted(rng, _PRIORITIES[encounter_class]),
+    }]}
+    location_id, location_display = rng.choice(_LOCATIONS[encounter_class])
+    encounter["location"] = [{
+        "location": {"reference": f"Location/{location_id}",
+                     "display": location_display},
+        "status": "active",
+    }]
+    if encounter_class == "IMP":
+        encounter["length"] = {"value": stay_days * 24, "unit": "h",
+                               "system": "http://unitsofmeasure.org",
+                               "code": "h"}
+        encounter["hospitalization"] = {
+            "admitSource": {"coding": [{
+                "system": "http://terminology.hl7.org/CodeSystem/admit-source",
+                "code": _weighted(rng, _ADMIT_SOURCES),
+            }]},
+            "dischargeDisposition": {"coding": [{
+                "system": ("http://terminology.hl7.org/CodeSystem/"
+                           "discharge-disposition"),
+                "code": _weighted(rng, _DISCHARGE_DISPOSITIONS),
+            }]},
+        }
+    else:
+        encounter["length"] = {"value": rng.randint(1, 6), "unit": "h",
+                               "system": "http://unitsofmeasure.org",
+                               "code": "h"}
+    return encounter
+
 
 def generate_encounters(patients: list[Patient], seed: int = 42) -> list[dict]:
     """Generate 1-4 encounters per patient as FHIR-shaped dicts.
 
     Inpatient stays last 1-9 days; ambulatory and emergency visits end the
     day they start, so readmission logic has a real discharge date to
-    measure from.
+    measure from. Each encounter also carries the expanded v1.1.0 feed
+    fields (visit/service type, priority, coded ICD-10 reason, location,
+    length, and for inpatient stays admit source + discharge
+    disposition) that silver conformance in ``healthcare_de.encounters``
+    validates.
     """
     rng = random.Random(seed + 1)
     encounters = []
@@ -87,7 +193,9 @@ def generate_encounters(patients: list[Patient], seed: int = 42) -> list[dict]:
                 },
                 "reasonCode": [{"text": rng.choice(CONDITIONS)}],
             })
-    return encounters
+    expand_rng = random.Random(seed + 11)
+    return [_expand_encounter(encounter, expand_rng)
+            for encounter in encounters]
 
 
 def generate_claims(encounters: list[dict], seed: int = 42) -> list[dict]:
