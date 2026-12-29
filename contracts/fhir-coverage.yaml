@@ -1,0 +1,80 @@
+# Data contract: FHIR R4 Coverage feed. See contracts/README.md.
+contract_id: fhir-coverage
+version: 1.0.0
+status: active
+source:
+  system: synthetic-eligibility  # placeholder; synthetic feed only
+  format: FHIR R4 Bundle (application/fhir+json)
+  record_type: Coverage
+  natural_key: id
+  delivery: daily batch file drop
+  freshness_sla_hours: 24
+  completeness: all coverages created or updated since previous batch
+owner:
+  producer_team: eligibility-integration (placeholder)
+  consumer_team: data-platform (placeholder)
+  contact: data-platform@example.invalid
+schema:
+  - {name: resourceType, type: string, required: true, phi: false, allowed: [Coverage]}
+  - {name: id, type: string, required: true, phi: false, notes: bronze natural_key}
+  - {name: status, type: string, required: true, phi: false, allowed: [active, cancelled, draft, entered-in-error]}
+  - {name: "type.coding[0].system", type: string, required: true, phi: false, notes: placeholder coverage-type code system}
+  - {name: "type.coding[0].code", type: string, required: true, phi: true, allowed: [COMM, MCARE, MCAID]}
+  - {name: "type.coding[0].display", type: string, required: false, phi: false}
+  - {name: beneficiary.reference, type: string, required: true, phi: true, format: Patient/<patient-id>, notes: eligibility that cannot join a patient quarantines}
+  - {name: subscriberId, type: string, required: true, phi: true, notes: synthetic subscriber identifier; never a real member id}
+  - {name: "payor[0].reference", type: string, required: true, phi: false, format: Organization/<organization-id>, notes: placeholder payor organizations only}
+  - {name: "payor[0].display", type: string, required: false, phi: false}
+  - {name: period.start, type: date, required: true, phi: true, format: YYYY-MM-DD, notes: future starts are legitimate (open enrollment lands next plan year early)}
+  - {name: period.end, type: date, required: false, phi: true, format: YYYY-MM-DD, notes: absent means open-ended; must not precede period.start}
+  - {name: order, type: integer, required: true, phi: false, notes: "1 = primary, 2+ = secondary (coordination of benefits)"}
+quality_rules:
+  - id: coverage-beneficiary-reference
+    rule: beneficiary.reference resolves to Patient/<id>
+    severity: quarantine
+    quarantine_reason: missing_beneficiary_reference
+    enforced_in: healthcare_de.coverage
+  - id: coverage-status-valueset
+    rule: status in the FHIR R4 Coverage.status valueset
+    severity: quarantine
+    quarantine_reason: "invalid_coverage_status:<code>"
+    enforced_in: healthcare_de.coverage
+  - id: coverage-type-valueset
+    rule: type code in COMM/MCARE/MCAID
+    severity: quarantine
+    quarantine_reason: "invalid_coverage_type:<code>"
+    enforced_in: healthcare_de.coverage
+  - id: coverage-payor-reference
+    rule: payor[0].reference resolves to Organization/<id>
+    severity: quarantine
+    quarantine_reason: missing_payor_reference
+    enforced_in: healthcare_de.coverage
+  - id: coverage-subscriber-id
+    rule: subscriberId present
+    severity: quarantine
+    quarantine_reason: missing_subscriber_id
+    enforced_in: healthcare_de.coverage
+  - id: coverage-order
+    rule: order is an integer >= 1 (1 primary, 2+ secondary)
+    severity: quarantine
+    quarantine_reason: invalid_coverage_order
+    enforced_in: healthcare_de.coverage
+  - id: coverage-period
+    rule: period.start present and parses as a date; period.end parses when sent and does not precede period.start
+    severity: quarantine
+    quarantine_reason: missing_period_start / invalid_period_start / invalid_period_end / period_end_before_start
+    enforced_in: healthcare_de.coverage
+  - id: feed-freshness
+    rule: newest ingested_at within freshness_sla_hours of the run clock
+    severity: fail-gate
+    quarantine_reason: null
+    enforced_in: healthcare_de.quality.check_freshness
+downstream:
+  - silver fact_coverage (healthcare_de.coverage), active primary/secondary enrollment
+  - eligibility member-months by service month and type (the PMPM denominator), active primary coverage only
+  - active primary coverage mix by type and payor
+notes:
+  - Silver keeps the latest ingested version per coverage id; status progressions supersede, never double-count.
+  - Cancelled coverages conform but are excluded from enrollment, member-month and mix aggregates.
+  - A patient with no Coverage resource is uninsured; absence is signal, not a feed gap.
+  - Referential integrity to dim_patient is checked by the quality gate.

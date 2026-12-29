@@ -27,6 +27,7 @@ EXPECTED = {
     "fhir-medication-request.yaml": "MedicationRequest",
     "fhir-procedure.yaml": "Procedure",
     "fhir-diagnostic-report.yaml": "DiagnosticReport",
+    "fhir-coverage.yaml": "Coverage",
     "hl7-adt.yaml": "HL7:ADT",
 }
 
@@ -78,6 +79,13 @@ REASONS = {
         "missing_issued_date", "invalid_issued_date",
         "issued_before_effective", "issued_after_ingestion",
         "missing_conclusion_code", "invalid_conclusion_code",
+    ],
+    "fhir-coverage.yaml": [
+        "missing_beneficiary_reference", "invalid_coverage_status",
+        "invalid_coverage_type", "missing_payor_reference",
+        "missing_subscriber_id", "invalid_coverage_order",
+        "missing_period_start", "invalid_period_start",
+        "invalid_period_end", "period_end_before_start",
     ],
     "hl7-adt.yaml": [
         "late: event time behind watermark", "missing_patient_id",
@@ -132,7 +140,7 @@ def test_contracts_name_every_quarantine_reason_the_code_returns():
         (ROOT / "src" / "healthcare_de" / module).read_text(encoding="utf-8")
         for module in ("silver.py", "gold.py", "conditions.py",
                        "encounters.py", "observations.py", "procedures.py",
-                       "diagnostic_reports.py",
+                       "diagnostic_reports.py", "coverage.py",
                        "medications.py", "streaming.py")
     )
     for reasons in REASONS.values():
@@ -163,6 +171,8 @@ def test_contract_schema_covers_the_fields_the_generator_emits():
                     synthetic.generate_patients(50, seed=42), seed=42),
                 seed=42)
             if r["status"] == "final"),
+        "fhir-coverage.yaml": synthetic.generate_coverages(
+            synthetic.generate_patients(50, seed=42), seed=42)[0],
     }
     for name, sample in samples.items():
         text = _text(name)

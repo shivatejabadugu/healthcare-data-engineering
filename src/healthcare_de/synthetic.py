@@ -1,13 +1,14 @@
 """Deterministic synthetic healthcare data generator.
 
 Generates FHIR-R4-shaped Patient, Encounter, Claim, Condition, Observation,
-MedicationRequest, Procedure and DiagnosticReport records
+MedicationRequest, Procedure, DiagnosticReport and Coverage records
 with a fixed seed so tests and demos are reproducible. No real patient
 data is used.
 """
 
 from __future__ import annotations
 
+import calendar
 import hashlib
 import random
 from dataclasses import dataclass
@@ -582,3 +583,89 @@ def generate_diagnostic_reports(encounters: list[dict],
                 }]}]
             reports.append(report)
     return reports
+
+
+# (type code, display, payor org, payor display, weight) -- the
+# eligibility catalog Coverages are drawn from. Type codes are the
+# COMM/MCARE/MCAID buckets silver validates against and payors are
+# placeholder organizations, so generator and conformance agree by
+# construction.
+COVERAGE_CATALOG = [
+    ("COMM", "Commercial", "org-payer-commercial-a",
+     "Commercial Payer A (synthetic)", 45),
+    ("COMM", "Commercial", "org-payer-commercial-b",
+     "Commercial Payer B (synthetic)", 20),
+    ("MCARE", "Medicare", "org-payer-medicare",
+     "Medicare (synthetic)", 20),
+    ("MCAID", "Medicaid", "org-payer-medicaid",
+     "Medicaid (synthetic)", 15),
+]
+
+
+def _coverage_resource(coverage_id: str, patient: Patient, entry: tuple,
+                       status: str, order: int, start: date,
+                       end: date, subscriber_id: str) -> dict:
+    type_code, display, payor, payor_display, _weight = entry
+    return {
+        "resourceType": "Coverage",
+        "id": coverage_id,
+        "status": status,
+        "type": {"coding": [{
+            "system": f"{_PLACEHOLDER_SYSTEM}/coverage-type",
+            "code": type_code,
+            "display": display,
+        }], "text": display},
+        "beneficiary": {"reference": f"Patient/{patient.patient_id}"},
+        "subscriberId": subscriber_id,
+        "payor": [{
+            "reference": f"Organization/{payor}",
+            "display": payor_display,
+        }],
+        "period": {"start": start.isoformat(), "end": end.isoformat()},
+        "order": order,
+    }
+
+
+def generate_coverages(patients: list[Patient],
+                       seed: int = 42) -> list[dict]:
+    """Generate FHIR Coverage (eligibility) resources per patient.
+
+    Most patients carry one active primary coverage for the 2025
+    plan year -- the year encounters/claims fall in, so
+    member-months line up with the PMPM service months -- with
+    mid-year starts/ends (churn) on a minority, a few cancelled
+    primaries, a secondary coverage (different payor, ``order`` 2)
+    for roughly one insured patient in seven, and a small uninsured
+    share with no Coverage at all, so eligibility denominators have
+    real signal instead of equalling the patient count. Runs on its
+    own RNG stream: existing feeds are unchanged for a seed.
+    """
+    rng = random.Random(seed + 8)
+    coverages = []
+    for index, patient in enumerate(patients):
+        if rng.random() < 0.08:
+            continue  # uninsured: no Coverage resource at all
+        entry = rng.choices(
+            COVERAGE_CATALOG,
+            weights=[e[4] for e in COVERAGE_CATALOG])[0]
+        status = rng.choices(["active", "cancelled"],
+                             weights=[23, 2])[0]
+        start = (date(2025, 1, 1) if rng.random() < 0.75
+                 else date(2025, rng.randint(2, 6), 1))
+        if rng.random() < 0.8:
+            end = date(2025, 12, 31)
+        else:
+            end_month = rng.randint(start.month, 12)
+            end = date(2025, end_month,
+                       calendar.monthrange(2025, end_month)[1])
+        subscriber_id = f"SUB-{index:06d}"
+        coverages.append(_coverage_resource(
+            f"cov-{len(coverages):06d}", patient, entry, status, 1,
+            start, end, subscriber_id))
+        if status == "active" and rng.random() < 0.15:
+            secondary = rng.choice(
+                [e for e in COVERAGE_CATALOG if e[2] != entry[2]])
+            coverages.append(_coverage_resource(
+                f"cov-{len(coverages):06d}", patient, secondary,
+                "active", 2, start, end, subscriber_id))
+    return coverages

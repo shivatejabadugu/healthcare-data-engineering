@@ -72,6 +72,20 @@ repository. All records are generated locally with deterministic seeds.
   turnaround (issued − effective) / abnormal-share aggregates.
   Contract `fhir-diagnostic-report` v1.0.0; the feed also joined
   feed-health monitoring (24 h freshness SLA).
+- **Coverage / eligibility** — synthetic FHIR `Coverage` resources
+  (commercial/Medicare/Medicaid placeholder payors, primary +
+  secondary order, 2025 plan-year periods with churn, a small
+  uninsured share with no Coverage at all) conformed in silver
+  (`healthcare_de.coverage`): latest version per coverage id,
+  beneficiary/payor/subscriber/order/period validation with
+  quarantine reasons, future period starts conforming (open
+  enrollment), cancelled coverage excluded from aggregates.
+  `member_months_by_month` derives eligibility member-months from
+  active primary coverage overlapping each service month — the
+  honest PMPM denominator, strictly below patients × 12 once churn
+  and the uninsured count — plus active-primary coverage mix by
+  type/payor. Contract `fhir-coverage` v1.0.0; the feed also joined
+  feed-health monitoring (24 h freshness SLA).
 - **Streaming ADT** — Kafka-style micro-batch ingestion
   (`healthcare_de.streaming`): patient-keyed partitioning with stable
   CRC32 hashing, offsets committed per batch, duplicate control-id and
@@ -112,7 +126,7 @@ repository. All records are generated locally with deterministic seeds.
   cannot drift from the code.
 - **Data contracts** — `contracts/` holds one YAML contract per source
   feed (FHIR Patient/Encounter/Claim/Condition/Observation/
-  MedicationRequest + HL7 ADT): schema with per-field PHI flags,
+  MedicationRequest/Procedure/DiagnosticReport/Coverage + HL7 ADT): schema with per-field PHI flags,
   freshness/completeness SLAs (24 h batch, 1 h ADT lateness), owners,
   and quality rules naming the exact quarantine reason each violation
   produces and the module that enforces it. `contracts/README.md`
@@ -333,7 +347,7 @@ MIT — see `LICENSE`.
 - [x] FHIR Encounter expansion (generator + silver + tests)
 - [x] FHIR Procedure (generator + silver + tests)
 - [x] FHIR DiagnosticReport (generator + silver + tests)
-- [ ] FHIR Coverage (generator + silver + tests)
+- [x] FHIR Coverage (generator + silver + tests)
 - [ ] FHIR Practitioner (generator + silver + tests)
 - [ ] Incremental CDC-style loads with merge keys
 - [ ] Backfill/replay tooling

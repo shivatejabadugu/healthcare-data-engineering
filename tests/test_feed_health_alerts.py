@@ -33,7 +33,7 @@ HISTORY_DATES = ("2026-01-12", "2026-01-13", "2026-01-14")
 BASE_ROWS = {
     "Patient": 200, "Encounter": 532, "Claim": 532, "Condition": 299,
     "Observation": 610, "MedicationRequest": 714, "Procedure": 640,
-    "DiagnosticReport": 511,
+    "DiagnosticReport": 511, "Coverage": 218,
     "HL7 ADT": 90,
 }
 
