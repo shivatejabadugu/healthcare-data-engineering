@@ -86,6 +86,22 @@ repository. All records are generated locally with deterministic seeds.
   and the uninsured count — plus active-primary coverage mix by
   type/payor. Contract `fhir-coverage` v1.0.0; the feed also joined
   feed-health monitoring (24 h freshness SLA).
+- **Practitioners / provider directory** — synthetic FHIR
+  `Practitioner` resources (40-provider directory independent of
+  the patient panel, synthetic `NPI-` prefixed identifiers, one
+  specialty qualification per provider aligned with the Encounter
+  service types, qualification periods mostly covering 2025 with
+  lapsed/expiring minority, ~1 in 10 inactive) conformed in silver
+  (`healthcare_de.practitioners`): latest version per practitioner
+  id (deactivations supersede, never double-count), name/active/
+  gender/NPI/specialty/qualification-period validation with
+  quarantine reasons (a bare ten-digit NPI quarantines — synthetic
+  identifiers stay obviously synthetic), inactive rows excluded
+  from aggregates. `specialty_mix` gives active-only network-
+  adequacy counts by specialty; `expiring_qualifications` is the
+  recredentialing worklist (lapsed + expiring inside a window,
+  soonest first). Contract `fhir-practitioner` v1.0.0; the feed
+  also joined feed-health monitoring (24 h freshness SLA).
 - **Streaming ADT** — Kafka-style micro-batch ingestion
   (`healthcare_de.streaming`): patient-keyed partitioning with stable
   CRC32 hashing, offsets committed per batch, duplicate control-id and
@@ -126,7 +142,7 @@ repository. All records are generated locally with deterministic seeds.
   cannot drift from the code.
 - **Data contracts** — `contracts/` holds one YAML contract per source
   feed (FHIR Patient/Encounter/Claim/Condition/Observation/
-  MedicationRequest/Procedure/DiagnosticReport/Coverage + HL7 ADT): schema with per-field PHI flags,
+  MedicationRequest/Procedure/DiagnosticReport/Coverage/Practitioner + HL7 ADT): schema with per-field PHI flags,
   freshness/completeness SLAs (24 h batch, 1 h ADT lateness), owners,
   and quality rules naming the exact quarantine reason each violation
   produces and the module that enforces it. `contracts/README.md`
@@ -348,7 +364,7 @@ MIT — see `LICENSE`.
 - [x] FHIR Procedure (generator + silver + tests)
 - [x] FHIR DiagnosticReport (generator + silver + tests)
 - [x] FHIR Coverage (generator + silver + tests)
-- [ ] FHIR Practitioner (generator + silver + tests)
+- [x] FHIR Practitioner (generator + silver + tests)
 - [ ] Incremental CDC-style loads with merge keys
 - [ ] Backfill/replay tooling
 - [ ] Performance tuning notes: partition/clustering choices

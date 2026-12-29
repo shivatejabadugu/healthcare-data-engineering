@@ -1,0 +1,75 @@
+# Data contract: FHIR R4 Practitioner feed. See contracts/README.md.
+contract_id: fhir-practitioner
+version: 1.0.0
+status: active
+source:
+  system: synthetic-provider-directory  # placeholder; synthetic feed only
+  format: FHIR R4 Bundle (application/fhir+json)
+  record_type: Practitioner
+  natural_key: id
+  delivery: daily batch file drop
+  freshness_sla_hours: 24
+  completeness: all practitioners created or updated since previous batch
+owner:
+  producer_team: provider-directory (placeholder)
+  consumer_team: data-platform (placeholder)
+  contact: data-platform@example.invalid
+schema:
+  - {name: resourceType, type: string, required: true, phi: false, allowed: [Practitioner]}
+  - {name: id, type: string, required: true, phi: false, notes: bronze natural_key}
+  - {name: active, type: boolean, required: true, phi: false, notes: inactive rows conform as directory history and leave every aggregate}
+  - {name: "identifier[0].system", type: string, required: true, phi: false, notes: placeholder NPI code system}
+  - {name: "identifier[0].value", type: string, required: true, phi: true, format: "NPI-<10 digits>", notes: synthetic NPI; never a real provider identifier}
+  - {name: "name[0].family", type: string, required: true, phi: true, notes: synthetic provider name}
+  - {name: "name[0].given[0]", type: string, required: true, phi: true}
+  - {name: "name[0].prefix[0]", type: string, required: false, phi: false}
+  - {name: gender, type: string, required: true, phi: true, allowed: [female, male, other, unknown]}
+  - {name: "qualification[0].code.coding[0].system", type: string, required: true, phi: false, notes: placeholder specialty code system}
+  - {name: "qualification[0].code.coding[0].code", type: string, required: true, phi: false, allowed: [cardiology, emergency-medicine, endocrinology, family-medicine, internal-medicine, nephrology, pulmonology]}
+  - {name: "qualification[0].code.coding[0].display", type: string, required: false, phi: false}
+  - {name: qualification[0].period.start, type: date, required: true, phi: false, format: YYYY-MM-DD}
+  - {name: qualification[0].period.end, type: date, required: false, phi: false, format: YYYY-MM-DD, notes: absent means open-ended; must not precede period.start; lapsed qualifications conform and surface on the recredentialing worklist}
+quality_rules:
+  - id: practitioner-name
+    rule: name[0].family and name[0].given[0] present
+    severity: quarantine
+    quarantine_reason: missing_practitioner_name
+    enforced_in: healthcare_de.practitioners
+  - id: practitioner-active
+    rule: active is a boolean
+    severity: quarantine
+    quarantine_reason: invalid_practitioner_active
+    enforced_in: healthcare_de.practitioners
+  - id: practitioner-gender-valueset
+    rule: gender in the FHIR R4 AdministrativeGender valueset
+    severity: quarantine
+    quarantine_reason: "invalid_gender:<code>"
+    enforced_in: healthcare_de.practitioners
+  - id: practitioner-npi
+    rule: an NPI identifier is present and matches the synthetic NPI-<10 digits> format
+    severity: quarantine
+    quarantine_reason: missing_npi_identifier / invalid_npi_identifier
+    enforced_in: healthcare_de.practitioners
+  - id: practitioner-specialty-valueset
+    rule: qualification specialty code in the contracted specialty buckets
+    severity: quarantine
+    quarantine_reason: "invalid_specialty_code:<code>"
+    enforced_in: healthcare_de.practitioners
+  - id: practitioner-qualification-period
+    rule: qualification period.start present and parses as a date; period.end parses when sent and does not precede period.start
+    severity: quarantine
+    quarantine_reason: missing_qualification_period_start / invalid_qualification_period_start / invalid_qualification_period_end / qualification_end_before_start
+    enforced_in: healthcare_de.practitioners
+  - id: feed-freshness
+    rule: newest ingested_at within freshness_sla_hours of the run clock
+    severity: fail-gate
+    quarantine_reason: null
+    enforced_in: healthcare_de.quality.check_freshness
+downstream:
+  - silver dim_practitioner (healthcare_de.practitioners), latest version per practitioner
+  - active practitioner specialty mix (network-adequacy counts), active only
+  - recredentialing worklist of lapsed/expiring qualifications, active only
+notes:
+  - Silver keeps the latest ingested version per practitioner id; deactivations and renewals supersede, never double-count.
+  - Inactive practitioners conform but are excluded from specialty mix and the recredentialing worklist.
+  - Specialty codes align with the Encounter service types so provider attribution joins cleanly.

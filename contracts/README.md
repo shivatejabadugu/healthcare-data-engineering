@@ -25,6 +25,7 @@ system, endpoint, or credential is named anywhere in `contracts/`.
 | `fhir-procedure.yaml` | FHIR R4 Procedure | `Procedure` | daily batch | 24 h |
 | `fhir-diagnostic-report.yaml` | FHIR R4 DiagnosticReport | `DiagnosticReport` | daily batch | 24 h |
 | `fhir-coverage.yaml` | FHIR R4 Coverage | `Coverage` | daily batch | 24 h |
+| `fhir-practitioner.yaml` | FHIR R4 Practitioner | `Practitioner` | daily batch | 24 h |
 | `hl7-adt.yaml` | HL7 v2 ADT (A01/A03/A08) | `HL7:ADT^A01` etc. | streaming | 1 h lateness |
 
 ## How a contract is enforced

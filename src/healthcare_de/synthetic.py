@@ -1,7 +1,8 @@
 """Deterministic synthetic healthcare data generator.
 
 Generates FHIR-R4-shaped Patient, Encounter, Claim, Condition, Observation,
-MedicationRequest, Procedure, DiagnosticReport and Coverage records
+MedicationRequest, Procedure, DiagnosticReport, Coverage and
+Practitioner records
 with a fixed seed so tests and demos are reproducible. No real patient
 data is used.
 """
@@ -669,3 +670,74 @@ def generate_coverages(patients: list[Patient],
                 f"cov-{len(coverages):06d}", patient, secondary,
                 "active", 2, start, end, subscriber_id))
     return coverages
+
+
+# (specialty code, display, weight) -- the provider-directory catalog
+# Practitioners are drawn from. Codes are the specialty buckets silver
+# validates against and align with the Encounter service types, so
+# generator and conformance agree by construction.
+PRACTITIONER_SPECIALTIES = [
+    ("family-medicine", "Family Medicine", 25),
+    ("internal-medicine", "Internal Medicine", 20),
+    ("cardiology", "Cardiology", 15),
+    ("nephrology", "Nephrology", 10),
+    ("pulmonology", "Pulmonology", 10),
+    ("endocrinology", "Endocrinology", 10),
+    ("emergency-medicine", "Emergency Medicine", 10),
+]
+
+
+def generate_practitioners(count: int = 40,
+                           seed: int = 42) -> list[dict]:
+    """Generate FHIR Practitioner (provider directory) resources.
+
+    A fixed-size directory independent of the patient panel: each
+    practitioner carries a synthetic ``NPI-`` prefixed identifier
+    (never a real NPI), one specialty qualification aligned with
+    the Encounter service types, and a qualification period that
+    mostly covers 2025 -- the year encounters/claims fall in -- with
+    a minority already lapsed or expiring inside it, so the
+    recredentialing worklist has real signal. Roughly one in ten is
+    inactive directory history. Runs on its own RNG stream:
+    existing feeds are unchanged for a seed.
+    """
+    rng = random.Random(seed + 9)
+    practitioners = []
+    for index in range(count):
+        specialty, display, _weight = rng.choices(
+            PRACTITIONER_SPECIALTIES,
+            weights=[e[2] for e in PRACTITIONER_SPECIALTIES])[0]
+        active = rng.random() >= 0.1
+        start = date(rng.randint(2019, 2023), rng.randint(1, 12), 1)
+        roll = rng.random()
+        if roll < 0.7:
+            end = date(2026 + rng.randint(0, 2), rng.randint(1, 12), 1)
+        elif roll < 0.9:
+            end = date(2025, rng.randint(1, 12), 1)
+        else:
+            end = date(2024, rng.randint(1, 12), 1)  # already lapsed
+        practitioners.append({
+            "resourceType": "Practitioner",
+            "id": f"prac-{index:06d}",
+            "active": active,
+            "identifier": [{
+                "system": f"{_PLACEHOLDER_SYSTEM}/npi",
+                "value": f"NPI-{1_000_000_000 + index:010d}",
+            }],
+            "name": [{
+                "family": rng.choice(LAST_NAMES),
+                "given": [rng.choice(FIRST_NAMES)],
+                "prefix": ["Dr."],
+            }],
+            "gender": rng.choice(["female", "male"]),
+            "qualification": [{
+                "code": {"coding": [{
+                    "system": f"{_PLACEHOLDER_SYSTEM}/specialty",
+                    "code": specialty,
+                    "display": display,
+                }], "text": display},
+                "period": {"start": start.isoformat(),
+                           "end": end.isoformat()},
+            }],
+        })
+    return practitioners

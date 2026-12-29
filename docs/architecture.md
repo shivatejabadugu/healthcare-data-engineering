@@ -18,7 +18,7 @@ tokens) filled in at deploy time.
 ```mermaid
 flowchart LR
     subgraph sources["Sources (synthetic generators stand in)"]
-        FHIR["FHIR R4 bundles / NDJSON<br/>Patient, Encounter, Claim,<br/>Condition, Observation,<br/>MedicationRequest, Procedure,<br/>DiagnosticReport, Coverage"]
+        FHIR["FHIR R4 bundles / NDJSON<br/>Patient, Encounter, Claim,<br/>Condition, Observation,<br/>MedicationRequest, Procedure,<br/>DiagnosticReport, Coverage,<br/>Practitioner"]
         HL7["HL7 v2 ADT feed<br/>A01 / A08 / A03"]
     end
 
@@ -72,7 +72,7 @@ that exists only in the diagram.
 | Synthetic sources | `src/healthcare_de/synthetic.py` | — |
 | Bronze ingestion | `src/healthcare_de/bronze.py` (`ingest_fhir_bundle`, `ingest_hl7_messages`, `parse_hl7_adt`) | `notebooks/01_bronze_ingestion.py` |
 | Silver patient conformance | `src/healthcare_de/silver.py` (`conform_patients`, SCD2 `build_patient_dimension`) | `notebooks/02_silver_conformance.py` |
-| Silver Encounter / Condition / Observation / MedicationRequest / Procedure / DiagnosticReport / Coverage | `src/healthcare_de/encounters.py`, `src/healthcare_de/conditions.py`, `src/healthcare_de/observations.py`, `src/healthcare_de/medications.py`, `src/healthcare_de/procedures.py`, `src/healthcare_de/diagnostic_reports.py`, `src/healthcare_de/coverage.py` | — |
+| Silver Encounter / Condition / Observation / MedicationRequest / Procedure / DiagnosticReport / Coverage / Practitioner | `src/healthcare_de/encounters.py`, `src/healthcare_de/conditions.py`, `src/healthcare_de/observations.py`, `src/healthcare_de/medications.py`, `src/healthcare_de/procedures.py`, `src/healthcare_de/diagnostic_reports.py`, `src/healthcare_de/coverage.py`, `src/healthcare_de/practitioners.py` | — |
 | Gold facts + marts | `src/healthcare_de/gold.py` (`conform_facts`, `patient_360`, `pmpm`, `readmissions`) | `notebooks/03_gold_marts.py`, `dbt/models/marts/` |
 | Data quality | `src/healthcare_de/quality.py` (`build_reconciliation`) | `dbt/tests/` singular tests |
 | Orchestration | `src/healthcare_de/pipeline.py` (stage functions, `--logical-date`) | `dags/healthcare_medallion_dag.py` (Airflow) |
@@ -283,8 +283,9 @@ expanded Encounter feed with silver conformance
 (`healthcare_de.encounters`), the FHIR Procedure feed with
 silver conformance (`healthcare_de.procedures`), and the FHIR
 DiagnosticReport feed with silver conformance
-(`healthcare_de.diagnostic_reports`), and the FHIR Coverage feed
-with silver conformance (`healthcare_de.coverage`). Not built yet:
-additional FHIR resources (Practitioner),
+(`healthcare_de.diagnostic_reports`), the FHIR Coverage feed
+with silver conformance (`healthcare_de.coverage`), and the FHIR
+Practitioner feed with silver conformance
+(`healthcare_de.practitioners`). Not built yet:
 CDC-style incremental
 loads, backfill/replay tooling, and performance-tuning notes.

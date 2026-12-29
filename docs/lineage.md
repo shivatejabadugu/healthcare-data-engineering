@@ -48,6 +48,7 @@ flowchart LR
         PROC["FHIR Procedure<br/>fhir-procedure"]
         DIAG["FHIR DiagnosticReport<br/>fhir-diagnostic-report"]
         COV["FHIR Coverage<br/>fhir-coverage"]
+        PRAC["FHIR Practitioner<br/>fhir-practitioner"]
         ADT["HL7 v2 ADT<br/>hl7-adt"]
     end
 
@@ -72,6 +73,7 @@ flowchart LR
     PROC --> BRONZE
     DIAG --> BRONZE
     COV --> BRONZE
+    PRAC --> BRONZE
     ADT --> BRONZE
     ADT --> CENSUS
 
@@ -93,15 +95,16 @@ flowchart LR
 ```
 
 Condition, Observation, MedicationRequest, Procedure,
-DiagnosticReport, and Coverage are conformed in silver by
-`healthcare_de.conditions`, `healthcare_de.observations`,
+DiagnosticReport, Coverage, and Practitioner are conformed in
+silver by `healthcare_de.conditions`, `healthcare_de.observations`,
 `healthcare_de.medications`, `healthcare_de.procedures`,
-`healthcare_de.diagnostic_reports`, and `healthcare_de.coverage`
-respectively (prevalence, abnormal flags, active-med/polypharmacy
-derivations, completed-only procedure volume/top-CPT aggregates,
-final-only report volume/turnaround/abnormal-share aggregates,
-active-primary eligibility member-months -- the PMPM denominator --
-and coverage mix). They land in bronze under the
+`healthcare_de.diagnostic_reports`, `healthcare_de.coverage`, and
+`healthcare_de.practitioners` respectively (prevalence, abnormal
+flags, active-med/polypharmacy derivations, completed-only
+procedure volume/top-CPT aggregates, final-only report
+volume/turnaround/abnormal-share aggregates, active-primary
+eligibility member-months -- the PMPM denominator -- and coverage
+mix, active specialty mix and the recredentialing worklist). They land in bronze under the
 same contract as every other FHIR feed; their silver outputs feed the
 Power BI prevalence measures and the README results, and are not yet
 materialised as Unity Catalog Delta tables — the DDL in `sql/delta/`
@@ -112,7 +115,7 @@ and visible here rather than implied away.
 
 | # | Source | Target | Transform (code) | Grain / merge key | Refresh |
 | --- | --- | --- | --- | --- | --- |
-| 1 | FHIR Patient / Encounter / Claim / Condition / Observation / MedicationRequest / Procedure / DiagnosticReport / Coverage bundles (`contracts/fhir-*.yaml`) | `healthcare.bronze.bronze_fhir_resources` | `notebooks/01_bronze_ingestion.py`; locally `healthcare_de.bronze.ingest_fhir_bundle` | one row per resource; Delta `MERGE` on `(record_type, natural_key, payload_hash)` | daily batch, replay-safe |
+| 1 | FHIR Patient / Encounter / Claim / Condition / Observation / MedicationRequest / Procedure / DiagnosticReport / Coverage / Practitioner bundles (`contracts/fhir-*.yaml`) | `healthcare.bronze.bronze_fhir_resources` | `notebooks/01_bronze_ingestion.py`; locally `healthcare_de.bronze.ingest_fhir_bundle` | one row per resource; Delta `MERGE` on `(record_type, natural_key, payload_hash)` | daily batch, replay-safe |
 | 2 | HL7 v2 ADT messages (`contracts/hl7-adt.yaml`) | `healthcare.bronze.bronze_fhir_resources` (batch) and streaming census | `healthcare_de.bronze.parse_hl7_adt`; `healthcare_de.streaming` micro-batch consumer | one row per message; stream dedupes on control id | batch daily; stream continuous |
 | 3 | `bronze_fhir_resources` where `record_type = 'Patient'` | `healthcare.silver.dim_patient` | `notebooks/02_silver_conformance.py`; locally `healthcare_de.silver.conform_patients` | SCD Type 2 versions; `MERGE` on surrogate `patient_key` | daily, idempotent by logical date |
 | 4 | `bronze_fhir_resources` Patient rows failing validation | `healthcare.silver.quarantine_patient` | same silver conformance step, quarantine branch with reason codes from `contracts/fhir-patient.yaml` | one row per rejected record + reason | daily |

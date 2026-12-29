@@ -620,6 +620,7 @@ def evaluate_pipeline_sla(
 EXPECTED_FEEDS = (
     "Patient", "Encounter", "Claim", "Condition", "Observation",
     "MedicationRequest", "Procedure", "DiagnosticReport", "Coverage",
+    "Practitioner",
     "HL7 ADT",
 )
 DEFAULT_FEED_FRESHNESS_SLA_HOURS: dict[str, float] = {

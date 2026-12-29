@@ -85,7 +85,7 @@ A pipeline can run on time and still land nothing — or land
 everything twice. `evaluate_feed_health` judges the landed data
 per feed (Patient, Encounter, Claim, Condition, Observation,
 MedicationRequest, Procedure, DiagnosticReport, Coverage,
-HL7 ADT) for one
+Practitioner, HL7 ADT) for one
 logical date, with earlier
 logical dates as the volume baseline:
 
