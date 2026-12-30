@@ -46,7 +46,8 @@ notebooks, and maintenance cannot drift apart silently.
   full-rebuild marts; partitioning them would only create small files,
   so their layout is `OPTIMIZE ... ZORDER` on the lookup/MERGE key.
   (Liquid clustering as a partitioning/ZORDER replacement is assessed
-  in the performance-tuning notes, later in Phase 3.)
+  in `docs/performance.md`: adopt for new tables, migrate existing
+  ones only on a measured trigger.)
 - **Nullable bronze keys.** `record_type`/`natural_key` stay nullable
   so a payload missing `resourceType`/`id` still lands and gets
   counted/quarantined instead of silently dropped.

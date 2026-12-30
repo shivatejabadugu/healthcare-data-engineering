@@ -27,8 +27,8 @@ schema:
   - {name: "qualification[0].code.coding[0].system", type: string, required: true, phi: false, notes: placeholder specialty code system}
   - {name: "qualification[0].code.coding[0].code", type: string, required: true, phi: false, allowed: [cardiology, emergency-medicine, endocrinology, family-medicine, internal-medicine, nephrology, pulmonology]}
   - {name: "qualification[0].code.coding[0].display", type: string, required: false, phi: false}
-  - {name: qualification[0].period.start, type: date, required: true, phi: false, format: YYYY-MM-DD}
-  - {name: qualification[0].period.end, type: date, required: false, phi: false, format: YYYY-MM-DD, notes: absent means open-ended; must not precede period.start; lapsed qualifications conform and surface on the recredentialing worklist}
+  - {name: "qualification[0].period.start", type: date, required: true, phi: false, format: YYYY-MM-DD}
+  - {name: "qualification[0].period.end", type: date, required: false, phi: false, format: YYYY-MM-DD, notes: absent means open-ended; must not precede period.start; lapsed qualifications conform and surface on the recredentialing worklist}
 quality_rules:
   - id: practitioner-name
     rule: name[0].family and name[0].given[0] present

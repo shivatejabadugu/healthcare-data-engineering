@@ -302,6 +302,9 @@ DiagnosticReport feed with silver conformance
 with silver conformance (`healthcare_de.coverage`), and the FHIR
 Practitioner feed with silver conformance
 (`healthcare_de.practitioners`), and incremental CDC-style loads
-with merge keys (`healthcare_de.cdc`), and backfill/replay tooling
-(`healthcare_de.backfill`, `docs/backfill.md`). Not built yet:
-performance-tuning notes.
+with merge keys (`healthcare_de.cdc`), backfill/replay tooling
+(`healthcare_de.backfill`, `docs/backfill.md`), and performance-
+tuning notes (`docs/performance.md`: per-table partition/clustering
+choices pinned to the DDL, liquid-clustering assessment). That
+completes the Phase 2 and Phase 3 roadmap. Not built yet: nothing
+else in Phase 2/3 — only the CI workflow push above remains.

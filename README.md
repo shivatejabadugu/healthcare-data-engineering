@@ -281,6 +281,15 @@ repository. All records are generated locally with deterministic seeds.
   (parameter-mismatched manifests are refused), and the first failure
   stops the run with later dates marked `not_run` unless
   `--continue-on-error` is opted into (`docs/backfill.md`).
+- **Performance tuning** — `docs/performance.md` records the
+  partition/clustering choice per Delta table and the query pattern
+  it serves: bronze partitioned by `(ingested_date, record_type)`
+  with ZORDER on the replay identity, silver/gold unpartitioned and
+  ZORDERed on their MERGE/lookup keys, `gold.pmpm` plain OPTIMIZE
+  (12 rows/year), plus a liquid-clustering assessment (adopt for new
+  tables, migrate existing ones only on a measured trigger) and the
+  five measurements to take before any relayout. Tests pin every
+  layout claim to the DDL and maintenance plan.
 - **CI** — GitHub Actions workflow (`.github/workflows/ci.yml`) runs
   the unit tests on Python 3.10/3.12 plus an end-to-end pipeline smoke
   test on every push and pull request.
@@ -329,7 +338,7 @@ src/healthcare_de/   ingestion, transforms, quality, pipeline, results
 dags/                Airflow DAG (thin: calls healthcare_de.pipeline)
 notebooks/           Databricks PySpark notebooks (bronze/silver/gold)
 tests/               unit tests (pytest)
-docs/                architecture, Power BI spec, lineage, monitoring, backfill
+docs/                architecture, Power BI spec, lineage, monitoring, backfill, performance
 contracts/           YAML data contract per source feed
 infra/               Terraform modules + examples (placeholders only)
 sql/delta/           Delta table DDL + maintenance statements
@@ -393,5 +402,5 @@ MIT — see `LICENSE`.
 - [x] FHIR Practitioner (generator + silver + tests)
 - [x] Incremental CDC-style loads with merge keys
 - [x] Backfill/replay tooling
-- [ ] Performance tuning notes: partition/clustering choices
+- [x] Performance tuning notes: partition/clustering choices
 
