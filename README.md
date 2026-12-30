@@ -255,6 +255,21 @@ repository. All records are generated locally with deterministic seeds.
   warning, deterministic `dedupe_key` from logical date + check
   names/statuses so re-evaluations deduplicate, no endpoints or
   credentials; all-pass produces no alert.
+- **Incremental CDC loads** — `healthcare_de.cdc` applies
+  insert/update/delete change events to keyed silver state instead
+  of rebuilding by logical date: merge keys declared once per entity
+  (`MERGE_KEYS`, pinned by tests to the silver row fields, composite
+  `(patient_id, code)` for condition/medication grains), events
+  applied in source-sequence order with stale changes skipped,
+  deletes leaving tombstones so a stale insert cannot resurrect a
+  row, whole-batch replay a counted no-op via remembered event ids,
+  malformed events quarantined with reasons, and a per-entity
+  checkpoint that only advances past applied work.
+  `diff_snapshots` captures CDC events from two full snapshots
+  (deterministic event ids, so re-diffs replay as duplicates), and
+  `merge_sql` renders the matching Delta `MERGE` — sequence guard,
+  tombstone deletes (`_cdc_deleted`), validated identifiers — so
+  local semantics and the Databricks statement cannot drift.
 - **CI** — GitHub Actions workflow (`.github/workflows/ci.yml`) runs
   the unit tests on Python 3.10/3.12 plus an end-to-end pipeline smoke
   test on every push and pull request.
@@ -365,7 +380,7 @@ MIT — see `LICENSE`.
 - [x] FHIR DiagnosticReport (generator + silver + tests)
 - [x] FHIR Coverage (generator + silver + tests)
 - [x] FHIR Practitioner (generator + silver + tests)
-- [ ] Incremental CDC-style loads with merge keys
+- [x] Incremental CDC-style loads with merge keys
 - [ ] Backfill/replay tooling
 - [ ] Performance tuning notes: partition/clustering choices
 
