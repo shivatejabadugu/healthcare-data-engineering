@@ -128,6 +128,7 @@ and visible here rather than implied away.
 | 11 | `gold.patient_360`, `gold.pmpm`, `gold.readmissions` (+ silver condition prevalence) | Power BI semantic model | spec in `docs/powerbi.md` (DAX measures, RLS) | measures are ratios of sums over the marts | scheduled refresh after gold |
 | 12 | all seven Delta tables | (maintenance, no data change) | `notebooks/04_delta_maintenance.py`, `sql/delta/04_maintenance.sql` | `OPTIMIZE ... ZORDER`, `ANALYZE`, `VACUUM RETAIN 720 HOURS` | weekly, dry-run by default |
 | 13 | source change events (insert/update/delete + source sequence), or two full snapshots via `diff_snapshots` | keyed silver state per entity (Delta silver tables on Databricks) | `healthcare_de.cdc.apply_cdc_batch`; `merge_sql` renders the Delta `MERGE` | merge key per `MERGE_KEYS` (composite `(patient_id, icd10_code)` / `(patient_id, rxnorm_code)`); sequence guard + `_cdc_deleted` tombstones | incremental, replay-safe; per-entity checkpoint |
+| 14 | logical-date partitions (bronze for replay; source feeds for backfill) | same medallion partitions, replaced per logical date | `healthcare_de.backfill.run_backfill` (backfill: full pipeline; replay: downstream stages only, bronze untouched) | one logical date; stage idempotency / Delta `MERGE` keys as edges 1-10 | on demand; manifest + resume, oldest first |
 
 Governance overlays every edge into silver and gold without changing
 lineage: Unity Catalog grants (`infra/modules/unity-catalog-grants`)

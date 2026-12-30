@@ -77,6 +77,7 @@ that exists only in the diagram.
 | Data quality | `src/healthcare_de/quality.py` (`build_reconciliation`) | `dbt/tests/` singular tests |
 | Orchestration | `src/healthcare_de/pipeline.py` (stage functions, `--logical-date`) | `dags/healthcare_medallion_dag.py` (Airflow) |
 | Incremental CDC loads | `src/healthcare_de/cdc.py` (`MERGE_KEYS`, `apply_cdc_batch`, `diff_snapshots`, `merge_sql`) | Delta `MERGE` rendered by `merge_sql` |
+| Backfill / replay | `src/healthcare_de/backfill.py` (`plan_backfill`, `run_backfill`, dry-run/resume/manifest) | `docs/backfill.md` |
 | Streaming ADT | `src/healthcare_de/streaming.py` (Kafka-style micro-batch, census) | — |
 | Pipeline SLA + feed-health monitoring | `src/healthcare_de/monitoring.py` (`evaluate_pipeline_sla`, `evaluate_feed_health` freshness/volume anomaly, `build_alert_payload`) | — |
 | Run results | `src/healthcare_de/results.py` (seeded run → generated README Results section, test-pinned) | — |
@@ -271,6 +272,13 @@ where each artifact lands, not infrastructure that exists.
   replayed batches count as duplicates and change nothing, and the
   per-entity checkpoint only advances past applied work. The same
   semantics render as a Delta `MERGE` (`merge_sql`) for Databricks.
+- **Range repair** → `healthcare_de.backfill` reprocesses logical
+  dates oldest-first: backfill (full pipeline) for days that never
+  ran, replay (downstream only, bronze untouched) after a transform
+  fix. Dry-run first, 366-day cap unless raised explicitly, JSON
+  manifest after every date, `--resume` skips only succeeded dates
+  whose outputs still exist, first failure stops the run
+  (`docs/backfill.md`).
 - **Reconciliation mismatch** → the quality gate fails the run before
   gold is consumed, with the failing check named in the report.
 
@@ -294,5 +302,6 @@ DiagnosticReport feed with silver conformance
 with silver conformance (`healthcare_de.coverage`), and the FHIR
 Practitioner feed with silver conformance
 (`healthcare_de.practitioners`), and incremental CDC-style loads
-with merge keys (`healthcare_de.cdc`). Not built yet:
-backfill/replay tooling and performance-tuning notes.
+with merge keys (`healthcare_de.cdc`), and backfill/replay tooling
+(`healthcare_de.backfill`, `docs/backfill.md`). Not built yet:
+performance-tuning notes.
